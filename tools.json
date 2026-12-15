@@ -1,0 +1,85 @@
+[
+  {
+    "id": "claude",
+    "name": "Anthropic",
+    "color": "#F2B38B",
+    "logo": "claude.png",
+    "sources": [
+      {
+        "type": "claude-changelog",
+        "name": "the Claude changelog",
+        "url": "https://claude.com/changelog"
+      },
+      {
+        "type": "feedly",
+        "name": "Feedly (pictures of the Claude changelog)",
+        "url": "https://feedly.com",
+        "feed": "https://claude.com/changelog/rss.xml",
+        "kind": "release"
+      },
+      {
+        "type": "feedly",
+        "name": "Feedly (Anthropic News, not official: anthropic.com has no feed)",
+        "url": "https://www.anthropic.com/news",
+        "feed": "https://raw.githubusercontent.com/Olshansk/rss-feeds/main/feeds/feed_anthropic_news.xml"
+      }
+    ]
+  },
+  {
+    "id": "chatgpt",
+    "name": "OpenAI",
+    "color": "#7FD8B0",
+    "logo": "chatgpt.png",
+    "sources": [
+      {
+        "type": "chatgpt-release-notes",
+        "name": "the ChatGPT release notes",
+        "url": "https://help.openai.com/en/articles/6825453-chatgpt-release-notes"
+      },
+      {
+        "type": "feedly",
+        "name": "Feedly (OpenAI News)",
+        "url": "https://openai.com/news",
+        "feed": "https://openai.com/news/rss.xml"
+      }
+    ]
+  },
+  {
+    "id": "dotnet",
+    "name": ".NET",
+    "color": "#B3A4F5",
+    "logo": "dotnet.png",
+    "sources": [
+      {
+        "type": "dotnet-releases",
+        "name": "the .NET releases",
+        "url": "https://dotnet.microsoft.com/download/dotnet"
+      },
+      {
+        "type": "feedly",
+        "name": "Feedly (.NET Blog)",
+        "url": "https://devblogs.microsoft.com/dotnet/",
+        "feed": "https://devblogs.microsoft.com/dotnet/feed/"
+      }
+    ]
+  },
+  {
+    "id": "python",
+    "name": "Python",
+    "color": "#6FA8DC",
+    "logo": "python.png",
+    "sources": [
+      {
+        "type": "python-releases",
+        "name": "the Python releases",
+        "url": "https://www.python.org/downloads/"
+      },
+      {
+        "type": "feedly",
+        "name": "Feedly (Python Insider)",
+        "url": "https://blog.python.org/",
+        "feed": "http://blog.python.org/feeds/posts/default"
+      }
+    ]
+  }
+]
