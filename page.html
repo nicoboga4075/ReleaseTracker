@@ -33,7 +33,7 @@ header { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px; hei
 h1 { font-size: 38px; line-height: normal; font-weight: 700; color: #FFFFFF; white-space: nowrap;
   -webkit-mask: linear-gradient(#000 45.5%, #0000 45.5% 47.5%, #000 47.5% 50.5%, #0000 50.5% 52.5%, #000 52.5% 55.5%, #0000 55.5% 57.5%, #000 57.5%);
   mask: linear-gradient(#000 45.5%, #0000 45.5% 47.5%, #000 47.5% 50.5%, #0000 50.5% 52.5%, #000 52.5% 55.5%, #0000 55.5% 57.5%, #000 57.5%); }
-#bars { margin-left: auto; align-self: flex-end; display: flex; align-items: flex-end; gap: 4px; height: 100px; }
+#bars { margin: 0 0 0 auto; align-self: flex-end; display: flex; align-items: flex-end; gap: 4px; height: 100px; }
 #bars i { width: 22px; height: 100%; display: flex; flex-direction: column-reverse; gap: 4px; }
 #bars b { height: 13px; flex: none; border-radius: 3px; background: var(--tool); }
 
@@ -91,7 +91,7 @@ dialog::backdrop { background: rgb(10 13 20 / 70%); }
 #add .hint { font-size: 12px; color: var(--muted); }
 #add .primary { justify-self: start; background: var(--pop); color: var(--deep); }
 #add .primary:hover { background: var(--muted); }
-#work { margin-top: 14px; font-size: 13px; min-height: 20px; }
+#work { display: block; margin-top: 14px; font-size: 13px; min-height: 20px; }
 #work.bad { color: var(--bad); }
 #work.good { color: var(--good); }
 dialog[aria-busy=true] button, dialog[aria-busy=true] input { pointer-events: none; opacity: .5; }
@@ -173,7 +173,7 @@ footer svg.i { width: 16px; height: 16px; }
 <header>
   <div class="badge"><svg aria-hidden="true"><use href="#i-rocket"/></svg></div>
   <h1>Release Tracker</h1>
-  <div id="bars" role="img" aria-label="News shown, per week and per tool"></div>
+  <figure id="bars" aria-label="News shown, per week and per tool"></figure>
 </header>
 <aside aria-label="Filters">
   <h2><svg class="i" aria-hidden="true"><use href="#i-apps"/></svg>Tools<button id="manage" class="icon-button" type="button" hidden title="Add or remove a tool" aria-label="Add or remove a tool"><svg class="i" aria-hidden="true"><use href="#i-settings"/></svg></button></h2>
@@ -193,7 +193,7 @@ footer svg.i { width: 16px; height: 16px; }
   <div id="empty" hidden><p>No release matches these filters.</p><button class="button" type="button" onclick="clearFilters()"><svg class="i" aria-hidden="true"><use href="#i-arrow_reset"/></svg>Clear filters</button></div>
   <button id="more" class="button" type="button">Show more</button>
 </main>
-<footer><span><svg class="i" aria-hidden="true"><use href="#i-checkmark"/></svg><span id="updated"></span></span><span id="count" role="status"></span><span>Pictures and articles via <a href="https://feedly.com">Feedly</a></span></footer>
+<footer><span><svg class="i" aria-hidden="true"><use href="#i-checkmark"/></svg><span id="updated"></span></span><output id="count"></output><span>Pictures and articles via <a href="https://feedly.com">Feedly</a></span></footer>
 <dialog id="manager" aria-labelledby="manager-title">
   <div class="dialog-head"><h2 id="manager-title">Your tools</h2><button class="icon-button" type="button" id="close" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-dismiss"/></svg></button></div>
   <ul id="followed"></ul>
@@ -213,7 +213,7 @@ footer svg.i { width: 16px; height: 16px; }
     <p class="hint">Give the repository, the feed, or both.</p>
     <button class="button primary" type="submit"><svg class="i" aria-hidden="true"><use href="#i-add"/></svg>Add the tool</button>
   </form>
-  <p id="work" role="status"></p>
+  <output id="work"></output>
 </dialog>
 <script type="application/json" id="data"><!-- data --></script>
 <script>
@@ -281,7 +281,7 @@ function logo(tool) {
 const byId = Object.fromEntries(tools.map((t) => [t.id, t]));
 const typeById = Object.fromEntries(TYPES.map((t) => [t[0], t]));
 const format = (date, options) => new Date(date).toLocaleDateString('en-GB', { timeZone: 'UTC', ...options });
-const simple = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\u2011/g, '-');
+const simple = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replaceAll('\u2011', '-');
 for (const e of entries) e.words = simple(`${byId[e.tool].name} ${e.title} ${e.summary}`);
 
 function picker(group, id, ...children) {
@@ -335,7 +335,8 @@ function drawBars(found) {
   const top = Math.max(...weeks.map((w) => w.length), 1);
   $('bars').replaceChildren(...weeks.map((week, i) => {
     const n = week.length;
-    const bar = el('i', { title: `${n} ${n === 1 ? 'piece' : 'pieces'} of news, ${i === weeks.length - 1 ? 'last 7 days' : `${weeks.length - 1 - i} weeks before`}` });
+    const when = i === weeks.length - 1 ? 'last 7 days' : `${weeks.length - 1 - i} weeks before`;
+    const bar = el('i', { title: `${n} ${n === 1 ? 'piece' : 'pieces'} of news, ${when}` });
     bar.style.opacity = 0.35 + (0.65 * i) / (weeks.length - 1);
     const blocks = Math.ceil((n / top) * 6);
     week.sort();
@@ -390,9 +391,31 @@ function clearFilters() {
 // In the page alone, it reads GitHub (which allows it) and the feeds that allow it, and keeps the result in this browser.
 const COLORS = ['#E8A0BF', '#EBD592', '#8FD3D9', '#C9B79C', '#F2B38B', '#7FD8B0', '#B3A4F5', '#6FA8DC'];
 const saveMine = () => localStorage.setItem(MINE, JSON.stringify(mine));
-const plain = (s = '') => s.replace(/\]\([^)]*\)/g, ']').replace(/<[^>]+>/g, ' ').replace(/&[#\w]+;/g, ' ').replace(/[#*_`>|[\]]/g, ' ').replace(/\s+/g, ' ').trim();
+// Each tag becomes a space; a < without its > stays as it is
+function stripTags(html) {
+  let out = '';
+  let from = 0;
+  let open = html.indexOf('<');
+  while (open >= 0) {
+    const close = html.indexOf('>', open + 1);
+    if (close < 0) break;
+    if (close > open + 1) {
+      out += `${html.slice(from, open)} `;
+      from = close + 1;
+    }
+    open = html.indexOf('<', close + 1);
+  }
+  return out + html.slice(from);
+}
+const plain = (s = '') => stripTags(s.replace(/\]\([^)]*\)/g, ']')).replace(/&[#\w]+;/g, ' ').replace(/[#*_`>|[\]]/g, ' ').replace(/\s+/g, ' ').trim();
 const short = (s, max = 220) => (s.length <= max ? s : `${s.slice(0, s.lastIndexOf(' ', max))}…`);
-const slug = (name) => simple(name).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+const slug = (name) => simple(name).split(/[^a-z0-9]+/).filter(Boolean).join('-');
+const trimSlashes = (s) => {
+  let end = s.length;
+  while (end > 0 && s[end - 1] === '/') end -= 1;
+  return s.slice(0, end);
+};
+const streamOf = (address) => encodeURIComponent(`feed/${address}`);
 function kindOf(title, text, prerelease) {
   if (/\b(retir|sunset|deprecat|discontinu|end of life)/i.test(title)) return 'retired';
   if (prerelease || /\b(alpha|beta|preview|rc)\b/i.test(title)) return 'beta';
@@ -420,7 +443,7 @@ async function readGithub(repo) {
 }
 // Feedly lets a page read any feed it knows, with the pictures; the feed itself is tried when Feedly has nothing
 async function readFeedly(address) {
-  const res = await fetch(`https://cloud.feedly.com/v3/streams/contents?count=100&streamId=${encodeURIComponent(`feed/${address}`)}`);
+  const res = await fetch(`https://cloud.feedly.com/v3/streams/contents?count=100&streamId=${streamOf(address)}`);
   if (!res.ok) return [];
   const { items = [] } = await res.json();
   return items.map((item) => ({
@@ -432,7 +455,7 @@ async function readFeedly(address) {
 }
 async function feedIcon(address) {
   try {
-    const res = await fetch(`https://cloud.feedly.com/v3/feeds/${encodeURIComponent(`feed/${address}`)}`);
+    const res = await fetch(`https://cloud.feedly.com/v3/feeds/${streamOf(address)}`);
     const info = await res.json();
     return [info.iconUrl, info.visualUrl].find((u) => /^https:\/\//.test(u ?? '')) ?? null;
   } catch {
@@ -479,7 +502,7 @@ async function readMine({ id, repo, feed }) {
 }
 async function addHere(form) {
   const name = form.name.trim();
-  const repo = form.repo.trim().replace(/^https:\/\/github\.com\//, '').replace(/\/+$/, '');
+  const repo = trimSlashes(form.repo.trim().replace(/^https:\/\/github\.com\//, ''));
   const feed = form.feed.trim();
   if (!slug(name)) throw new Error('Give the name of the tool, with at least one letter or digit.');
   if (tools.some((t) => t.name.toLowerCase() === name.toLowerCase())) throw new Error(`${name} is already followed.`);
@@ -556,7 +579,8 @@ const FINDERS = {
   // The most starred repositories with the name, those of the official account first (nodejs/node, python/cpython)
   async repo(name) {
     const word = simple(name).replace(/[^a-z0-9]+/g, '');
-    const res = await fetch(`https://api.github.com/search/repositories?per_page=10&sort=stars&q=${encodeURIComponent(`${word || name} in:name`)}`, { headers: { accept: 'application/vnd.github+json' } });
+    const query = encodeURIComponent(`${word || name} in:name`);
+    const res = await fetch(`https://api.github.com/search/repositories?per_page=10&sort=stars&q=${query}`, { headers: { accept: 'application/vnd.github+json' } });
     if (res.status === 403 || res.status === 429) throw new Error('GitHub refuses more searches for now: try again in a minute.');
     if (!res.ok) throw new Error(`GitHub answered ${res.status}: try again later.`);
     const official = (r) => (r.owner.login.toLowerCase().replace(/[^a-z0-9]/g, '') === word ? 0 : 1);
@@ -615,29 +639,40 @@ $('add').onsubmit = (event) => {
   event.preventDefault();
   const form = Object.fromEntries(new FormData($('add')));
   const done = (a) => {
-    const missed = !a.failed.length ? '' : HERE ? ` ${a.failed.join(' ')}` : ` ${a.failed.join(' and ')} could not be read.`;
+    let missed = '';
+    if (a.failed.length) missed = HERE ? ` ${a.failed.join(' ')}` : ` ${a.failed.join(' and ')} could not be read.`;
     return `${a.name} added with ${a.found} pieces of news.${missed}`;
   };
   if (HERE) change(`Reading the news of ${form.name.trim()}…`, () => addHere(form), done);
   else change(`Reading the news of ${form.name.trim()}: it can take a minute…`, () => ask('POST', '/api/tools', { name: form.name, repos: [form.repo], feeds: [form.feed] }), done);
 };
-if (HERE) {
-  $('manage').hidden = false;
-  // The tools added in the page read their news again once a day, when the page opens
+// The tools added in the page read their news again once a day, when the page opens
+async function refreshMine() {
   const stale = mine.added.filter((t) => Date.now() - t.checked > DAY);
-  Promise.all(stale.map(async (t) => {
+  if (!stale.length) return;
+  const counts = await Promise.all(stale.map(async (t) => {
     const { entries: found } = await readMine(t);
     t.checked = Date.now();
     if (found.length) t.entries = found;
     return found.length;
-  })).then((counts) => {
-    if (!counts.length) return;
-    saveMine();
-    if (counts.some(Boolean)) location.reload();
-  });
+  }));
+  saveMine();
+  if (counts.some(Boolean)) location.reload();
+}
+// Through http, the button shows only when the app answers
+async function findApp() {
+  try {
+    await ask('GET', '/api/tools');
+    $('manage').hidden = false;
+  } catch {
+    // Without the app, the page cannot change the tools
+  }
+}
+if (HERE) {
+  $('manage').hidden = false;
+  refreshMine();
 } else {
-  // Through http, the button shows only when the app answers
-  ask('GET', '/api/tools').then(() => { $('manage').hidden = false; }, () => {});
+  findApp();
 }
 
 $('search').oninput = () => { state.words = simple($('search').value).split(/\s+/).filter(Boolean); show(); };

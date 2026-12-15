@@ -11,12 +11,29 @@ const now = new Date();
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
 const decode = (s) => s.replace(/&(#x[\da-f]+|#\d+|\w+);/gi, (all, e) => {
   if (e[0] !== '#') return ENTITIES[e] ?? all;
-  return String.fromCodePoint(/^#x/i.test(e) ? parseInt(e.slice(2), 16) : Number(e.slice(1)));
+  return String.fromCodePoint(/^#x/i.test(e) ? Number.parseInt(e.slice(2), 16) : Number(e.slice(1)));
 });
-const text = (html) => decode(html.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
-const escape = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+// Each tag becomes a space; a < without its > stays as it is
+function stripTags(html) {
+  let out = '';
+  let from = 0;
+  let open = html.indexOf('<');
+  while (open >= 0) {
+    const close = html.indexOf('>', open + 1);
+    if (close < 0) break;
+    if (close > open + 1) {
+      out += `${html.slice(from, open)} `;
+      from = close + 1;
+    }
+    open = html.indexOf('<', close + 1);
+  }
+  return out + html.slice(from);
+}
+const text = (html) => decode(stripTags(html)).replace(/\s+/g, ' ').trim();
+const escape = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.codePointAt(0)};`);
 const shorten = (s, max = 220) => (s.length <= max ? s : `${s.slice(0, s.lastIndexOf(' ', max))}…`);
 const day = (s) => new Date(`${s} UTC`);
+const isAddress = (u) => typeof u === 'string' && u.startsWith('https://');
 
 async function get(url) {
   const res = await fetch(url, { signal: AbortSignal.timeout(30_000), headers: { 'user-agent': 'release-tracker' } });
@@ -38,14 +55,14 @@ async function claude() {
     const posts = html.match(/<article[^>]*data-post[\s\S]*?<\/article>/g) ?? [];
     if (!posts.length) break;
     for (const post of posts) {
-      const [, path, title] = post.match(/<h2[^>]*>\s*<a href="(\/changelog\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/) ?? [];
+      const [, path, title] = /<h2[^>]*>\s*<a href="(\/changelog\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/.exec(post) ?? [];
       if (!path) continue;
       entries.push({
         title: text(title),
         url: `https://claude.com${path}`,
-        date: day(post.match(/[A-Z][a-z]{2} \d{1,2}, \d{4}/)?.[0]),
-        summary: shorten(text(post.match(/<p[^>]*>([\s\S]*?)<\/p>/)?.[1] ?? '')),
-        stage: post.match(/\?stage=(\w+)/)?.[1],
+        date: day(/[A-Z][a-z]{2} \d{1,2}, \d{4}/.exec(post)?.[0]),
+        summary: shorten(text(/<p[^>]*>([\s\S]*?)<\/p>/.exec(post)?.[1] ?? '')),
+        stage: /\?stage=(\w+)/.exec(post)?.[1],
       });
     }
   }
@@ -63,8 +80,8 @@ async function chatgpt() {
       const [title, body = ''] = change.split('</h2>');
       const name = text(title);
       // The browser scrolls to the title on the page, where every change has the same address.
-      const target = encodeURIComponent(name).replace(/-/g, '%2D');
-      return { title: name, url: `${url}#:~:text=${target}`, date, summary: shorten(text(body.match(/<p[^>]*>([\s\S]*?)<\/p>/)?.[1] ?? '')) };
+      const target = encodeURIComponent(name).replaceAll('-', '%2D');
+      return { title: name, url: `${url}#:~:text=${target}`, date, summary: shorten(text(/<p[^>]*>([\s\S]*?)<\/p>/.exec(body)?.[1] ?? '')) };
     });
   });
 }
@@ -122,14 +139,15 @@ function thumbnail(address) {
 // gives the latest 50 entries of a feed without an account.
 function feedly(feed, type) {
   return async () => {
-    const api = `https://cloud.feedly.com/v3/streams/contents?count=100&streamId=${encodeURIComponent(`feed/${feed}`)}`;
+    const stream = encodeURIComponent(`feed/${feed}`);
+    const api = `https://cloud.feedly.com/v3/streams/contents?count=100&streamId=${stream}`;
     const { items = [] } = await (await get(api)).json();
     return items.map((item) => ({
       title: text(item.title ?? ''),
       url: item.canonicalUrl ?? item.alternate?.[0]?.href ?? '',
       date: new Date(item.published),
       summary: shorten(text(item.summary?.content ?? item.content?.content ?? '')),
-      image: /^https:\/\//.test(item.visual?.url ?? '') ? thumbnail(item.visual.url) : undefined,
+      image: isAddress(item.visual?.url) ? thumbnail(item.visual.url) : undefined,
       type,
     }));
   };
@@ -139,10 +157,10 @@ function feedly(feed, type) {
 async function github(repo) {
   const xml = await (await get(`https://github.com/${repo}/releases.atom`)).text();
   return [...xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)].map(([, entry]) => ({
-    title: text(entry.match(/<title>([\s\S]*?)<\/title>/)?.[1] ?? ''),
-    url: entry.match(/<link[^>]*href="([^"]+)"/)?.[1] ?? '',
-    date: new Date(entry.match(/<updated>([^<]+)/)?.[1]),
-    summary: shorten(text(decode(entry.match(/<content[^>]*>([\s\S]*?)<\/content>/)?.[1] ?? ''))),
+    title: text(/<title>([\s\S]*?)<\/title>/.exec(entry)?.[1] ?? ''),
+    url: /<link[^>]*href="([^"]+)"/.exec(entry)?.[1] ?? '',
+    date: new Date(/<updated>([^<]+)/.exec(entry)?.[1]),
+    summary: shorten(text(decode(/<content[^>]*>([\s\S]*?)<\/content>/.exec(entry)?.[1] ?? ''))),
   }));
 }
 
@@ -174,7 +192,35 @@ function typeOf({ title, summary = '', stage }) {
 }
 
 // The same page found twice (on its site and on Feedly) makes one entry, with the picture of Feedly.
-const key = ({ url, title }) => `${url.replace(/\?.*$/, '').replace(/\/$/, '')} ${title}`.toLowerCase();
+const key = ({ url, title }) => `${url.split('?')[0].replace(/\/$/, '')} ${title}`.toLowerCase();
+
+// Reads one source of a tool into found; throws when it gives nothing
+async function readSource(tool, source, found) {
+  const read = READERS[source.type];
+  if (!read) throw new Error(`unknown type of source "${source.type}" in tools.json`);
+  const list = (await read(source)).filter((e) => e.title && e.url.startsWith('https://') && e.date <= now);
+  if (!list.length) throw new Error('no entry found, the format of the source may have changed');
+  for (const e of list) {
+    const known = found.get(key(e));
+    if (known) {
+      known.image ??= e.image;
+      continue;
+    }
+    found.set(key(e), {
+      tool: tool.id, type: e.type ?? typeOf(e), title: e.title, url: e.url,
+      date: e.date.toISOString().slice(0, 10), summary: e.summary, image: e.image,
+    });
+  }
+  console.log(`${tool.name}, ${source.name}: ${list.length} entries`);
+}
+
+// Its picture in assets/logos, or the picture found on the web when it was added (its GitHub account,
+// the icon of its feed); without one, the page shows the initial of the tool
+function logoOf(logo, logoUrl) {
+  if (logo && existsSync(new URL(`./assets/logos/${logo}`, import.meta.url))) return `logos/${logo}`;
+  return isAddress(logoUrl) ? logoUrl : null;
+}
+
 const results = await Promise.all(TOOLS.map(async ({ sources, logo, logoUrl, ...tool }) => {
   const kept = only && !only.includes(tool.id) && last.tools.find((t) => t.id === tool.id);
   if (kept) return { tool: { ...kept, name: tool.name, color: tool.color }, entries: last.entries.filter((e) => e.tool === tool.id) };
@@ -182,32 +228,14 @@ const results = await Promise.all(TOOLS.map(async ({ sources, logo, logoUrl, ...
   const failed = [];
   for (const source of sources) {
     try {
-      const read = READERS[source.type];
-      if (!read) throw new Error(`unknown type of source "${source.type}" in tools.json`);
-      const list = (await read(source)).filter((e) => e.title && e.url.startsWith('https://') && e.date <= now);
-      if (!list.length) throw new Error('no entry found, the format of the source may have changed');
-      for (const e of list) {
-        const known = found.get(key(e));
-        if (known) {
-          known.image ??= e.image;
-          continue;
-        }
-        found.set(key(e), {
-          tool: tool.id, type: e.type ?? typeOf(e), title: e.title, url: e.url,
-          date: e.date.toISOString().slice(0, 10), summary: e.summary, image: e.image,
-        });
-      }
-      console.log(`${tool.name}, ${source.name}: ${list.length} entries`);
+      await readSource(tool, source, found);
     } catch (error) {
       console.error(`${tool.name}, ${source.name}: ${error.message}`);
       process.exitCode = 1;
       failed.push({ name: source.name, url: source.url });
     }
   }
-  // Without its picture in assets/logos, the page shows the initial of the tool
-  const hasLogo = Boolean(logo) && existsSync(new URL(`./assets/logos/${logo}`, import.meta.url));
-  // or the picture found on the web when it was added (its GitHub account, the icon of its feed)
-  return { tool: { ...tool, logo: hasLogo ? `logos/${logo}` : (/^https:\/\//.test(logoUrl ?? '') ? logoUrl : null), failed }, entries: [...found.values()] };
+  return { tool: { ...tool, logo: logoOf(logo, logoUrl), failed }, entries: [...found.values()] };
 }));
 const entries = results.flatMap((r) => r.entries).sort((a, b) => b.date.localeCompare(a.date));
 const tools = results.map((r) => r.tool);
@@ -219,17 +247,22 @@ const symbols = await Promise.all((await readdir(icons)).filter((f) => f.endsWit
 }));
 
 const json = JSON.stringify({ updated: now.toISOString(), tools, entries });
-const data = json.replace(/</g, `${String.fromCharCode(92)}u003c`);
+const data = json.replaceAll('<', String.raw`\u003c`);
 const page = (await readFile(new URL('./page.html', import.meta.url), 'utf8'))
   .replace('<!-- icons -->', () => symbols.join(''))
   .replace('<!-- data -->', () => data)
   .replace('/* tool colors */', () => tools.map((t) => `.t-${t.id} { --tool: ${/^#[\da-f]{3,8}$/i.test(t.color ?? '') ? t.color : '#B9C3DA'}; }`).join(' '));
 
 const names = Object.fromEntries(tools.map((t) => [t.id, t.name]));
+function feedEntry(e) {
+  const label = `${names[e.tool]}: ${e.title}`;
+  const title = escape(label);
+  return `<entry><id>urn:release-tracker:${e.tool}:${e.date}:${encodeURIComponent(e.title)}</id><title>${title}</title><link href="${escape(e.url)}"/><updated>${e.date}T00:00:00Z</updated><summary>${escape(e.summary)}</summary></entry>`;
+}
 const feed = `<?xml version="1.0" encoding="utf-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
 <id>urn:release-tracker</id><title>Release Tracker</title><author><name>Release Tracker</name></author><updated>${now.toISOString()}</updated>
-${entries.slice(0, FEED_ENTRIES).map((e) => `<entry><id>urn:release-tracker:${e.tool}:${e.date}:${encodeURIComponent(e.title)}</id><title>${escape(`${names[e.tool]}: ${e.title}`)}</title><link href="${escape(e.url)}"/><updated>${e.date}T00:00:00Z</updated><summary>${escape(e.summary)}</summary></entry>`).join('\n')}
+${entries.slice(0, FEED_ENTRIES).map(feedEntry).join('\n')}
 </feed>
 `;
 
