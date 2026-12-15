@@ -190,7 +190,7 @@ footer svg.i { width: 16px; height: 16px; }
   <div id="failed"></div>
   <noscript><p class="note">This page needs JavaScript to show the list.</p></noscript>
   <div id="list"></div>
-  <div id="empty" hidden><p>No release matches these filters.</p><button class="button" type="button" onclick="clearFilters()"><svg class="i" aria-hidden="true"><use href="#i-arrow_reset"/></svg>Clear filters</button></div>
+  <div id="empty" hidden><p>No release matches these filters.</p><button id="clear-empty" class="button" type="button"><svg class="i" aria-hidden="true"><use href="#i-arrow_reset"/></svg>Clear filters</button></div>
   <button id="more" class="button" type="button">Show more</button>
 </main>
 <footer><span><svg class="i" aria-hidden="true"><use href="#i-checkmark"/></svg><span id="updated"></span></span><output id="count"></output><span>Pictures and articles via <a href="https://feedly.com">Feedly</a></span></footer>
@@ -216,7 +216,7 @@ footer svg.i { width: 16px; height: 16px; }
   <output id="work"></output>
 </dialog>
 <script type="application/json" id="data"><!-- data --></script>
-<script>
+<script type="module">
 const data = JSON.parse(document.getElementById('data').textContent);
 const { updated } = data;
 // Opened as a file (double-click on index.html), the page keeps its own changes in this browser:
@@ -668,17 +668,18 @@ async function findApp() {
     // Without the app, the page cannot change the tools
   }
 }
-if (HERE) {
-  $('manage').hidden = false;
-  refreshMine();
-} else {
-  findApp();
-}
-
 $('search').oninput = () => { state.words = simple($('search').value).split(/\s+/).filter(Boolean); show(); };
 $('clear').onclick = clearFilters;
+$('clear-empty').onclick = clearFilters;
 $('more').onclick = () => { state.shown += STEP; show(true); };
 show();
+
+if (HERE) {
+  $('manage').hidden = false;
+  await refreshMine();
+} else {
+  await findApp();
+}
 </script>
 </body>
 </html>
