@@ -5,10 +5,10 @@ One page with the latest versions, release notes and articles of the tools I fol
 ## Build the page
 
 ```
-node build.mjs
+npm run build
 ```
 
-It reads every source of `tools.json` and writes `dist/index.html` and `dist/feed.xml`. Node.js 20 or later, no package to install.
+It reads every source of `tools.json` and writes `dist/index.html` and `dist/feed.xml`. Node.js 20 or later, no package to install: `package.json` only holds the version and the commands, so `node build.mjs` does the same.
 
 ## Open the page
 
@@ -17,7 +17,7 @@ Open the page through the app (below): opened as a file, `dist/index.html` only 
 ## Use the app
 
 Double-click `Release Tracker.cmd`. The app starts without a window, and the page opens in the browser at http://release-tracker.localhost:4321, on this computer only. When another program uses this port, the app takes a free one, and keeps it for its next starts.
-`node app.mjs --open` starts it in a terminal instead.
+`npm start` starts it in a terminal instead.
 The gear next to **Tools** adds or removes a tool: give its name, its GitHub repository and/or the address of its feed. **Find on GitHub** and **Find on Feedly** look for them from the name of the tool: click one of the answers to fill the field. The page is rebuilt at once.
 **Stop the app**, under the gear, stops the app and closes its port. Started again while it runs, it only reloads the page.
 **News** lists the release notes and articles, day by day. **Coming soon** keeps the articles of TestingCatalog and NewsIA about what a company prepares or tests. Each article names its site (testingcatalog.com, newsia.fr), and the footer credits Feedly, TestingCatalog and NewsIA.

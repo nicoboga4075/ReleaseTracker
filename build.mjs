@@ -5,6 +5,8 @@
 import { existsSync } from 'node:fs';
 import { cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 
+// The version of the app, as on its GitHub release: the one of package.json
+const { version: VERSION } = JSON.parse(await readFile(new URL('./package.json', import.meta.url), 'utf8'));
 const FEED_ENTRIES = 100;
 const now = new Date();
 
@@ -480,6 +482,7 @@ const data = json.replaceAll('<', String.raw`\u003c`);
 const page = (await readFile(new URL('./page.html', import.meta.url), 'utf8'))
   .replace('<!-- icons -->', () => symbols.join(''))
   .replace('<!-- data -->', () => data)
+  .replaceAll('<!-- version -->', VERSION)
   .replace('/* tool colors */', () => tools.map((t) => `.t-${t.id} { --tool: ${/^#[\da-f]{3,8}$/i.test(t.color ?? '') ? t.color : '#B9C3DA'}; }`).join(' '));
 
 const names = Object.fromEntries(tools.map((t) => [t.id, t.name]));

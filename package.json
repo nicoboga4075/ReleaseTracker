@@ -1,0 +1,21 @@
+{
+  "name": "release-tracker",
+  "version": "1.0.0",
+  "description": "One page with the latest versions, release notes and articles of the tools I follow.",
+  "private": true,
+  "license": "MIT",
+  "author": "nicoboga4075",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nicoboga4075/ReleaseTracker.git"
+  },
+  "homepage": "https://github.com/nicoboga4075/ReleaseTracker#readme",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node app.mjs --open",
+    "build": "node build.mjs",
+    "tools": "node tools.mjs"
+  }
+}
