@@ -29,7 +29,8 @@ function stripTags(html) {
   }
   return out + html.slice(from);
 }
-const text = (html) => decode(stripTags(html)).replace(/\s+/g, ' ').trim();
+// The zero-width spaces of some titles go away
+const text = (html) => decode(stripTags(html)).replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/\s+/g, ' ').trim();
 const escape = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.codePointAt(0)};`);
 const shorten = (s, max = 220) => (s.length <= max ? s : `${s.slice(0, s.lastIndexOf(' ', max))}…`);
 const day = (s) => new Date(`${s} UTC`);
@@ -86,6 +87,22 @@ async function chatgpt() {
   });
 }
 
+// The Gemini app has no feed: its page has one <h2> per day (2026.12.15), then one <h3> per change.
+async function gemini() {
+  const url = 'https://gemini.google/release-notes/';
+  const html = await (await get(`${url}?hl=en`)).text();
+  return html.split('<h2').slice(1).flatMap((part) => {
+    const date = /^[^>]*>(\d{4})\.(\d{2})\.(\d{2})<\/h2>/.exec(part);
+    if (!date) return [];
+    return part.split('<h3').slice(1).map((change) => {
+      const title = text(/^[^>]*>([\s\S]*?)<\/h3>/.exec(change)?.[1] ?? '');
+      const target = encodeURIComponent(title).replaceAll('-', '%2D');
+      const summary = text(/<p[^>]*>([\s\S]*?)<\/p>/.exec(change)?.[1] ?? '').replace(/^What: /, '');
+      return { title, url: `${url}#:~:text=${target}`, date: new Date(`${date[1]}-${date[2]}-${date[3]}T00:00:00Z`), summary: shorten(summary) };
+    });
+  });
+}
+
 async function dotnet() {
   const index = await (await get('https://builds.dotnet.microsoft.com/dotnet/release-metadata/releases-index.json')).json();
   const lists = await Promise.all(index['releases-index'].map(async (channel) => {
@@ -135,6 +152,12 @@ function thumbnail(address) {
   return url.href;
 }
 
+// The minutes an article takes to read, at 230 words a minute, when the feed gives its whole text
+function readingTime(html) {
+  if (!html) return undefined;
+  return Math.max(1, Math.round(text(html).split(' ').length / 230));
+}
+
 // Feedly reads the feeds of the sites every few minutes and keeps their pictures: its public API
 // gives the latest 50 entries of a feed without an account.
 function feedly(feed, type) {
@@ -148,6 +171,7 @@ function feedly(feed, type) {
       date: new Date(item.published),
       summary: shorten(text(item.summary?.content ?? item.content?.content ?? '')),
       image: isAddress(item.visual?.url) ? thumbnail(item.visual.url) : undefined,
+      read: type ? readingTime(item.content?.content) : undefined,
       type,
     }));
   };
@@ -171,6 +195,7 @@ const READERS = {
   'chatgpt-release-notes': () => chatgpt(),
   'dotnet-releases': () => dotnet(),
   'python-releases': () => python(),
+  'gemini-release-notes': () => gemini(),
   feedly: (source) => feedly(source.feed, source.kind === 'release' ? undefined : 'article')(),
   github: (source) => github(source.repo),
 };
@@ -178,11 +203,11 @@ const READERS = {
 // The tools to follow: add or remove one with tools.mjs (node tools.mjs help)
 const TOOLS = JSON.parse(await readFile(new URL('./tools.json', import.meta.url), 'utf8'));
 const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7).split(',').filter(Boolean);
-const last = only && existsSync(new URL('./dist/data.json', import.meta.url))
-  ? JSON.parse(await readFile(new URL('./dist/data.json', import.meta.url), 'utf8'))
-  : { tools: [], entries: [] };
+const LAST = new URL('./dist/data.json', import.meta.url);
+const lastBuild = existsSync(LAST) ? JSON.parse(await readFile(LAST, 'utf8')) : { tools: [], entries: [] };
+const last = only ? lastBuild : { tools: [], entries: [] };
 
-const MODEL = /\b(GPT-?\d|GPT-Live|o[1-9]\b|DALL.E|(Opus|Sonnet|Haiku|Fable|Mythos) \d)/;
+const MODEL = /\b(GPT-?\d|GPT-Live|o[1-9]\b|DALL.E|(Opus|Sonnet|Haiku|Fable|Mythos|Gemini) \d)/;
 function typeOf({ title, summary = '', stage }) {
   if (stage === 'deprecated' || /\b(retir|sunset|deprecat|discontinu)/i.test(title)) return 'retired';
   if (stage === 'security' || /\bsecurity (release|fix|update)/i.test(`${title} ${summary}`)) return 'security';
@@ -204,11 +229,12 @@ async function readSource(tool, source, found) {
     const known = found.get(key(e));
     if (known) {
       known.image ??= e.image;
+      known.read ??= e.read;
       continue;
     }
     found.set(key(e), {
       tool: tool.id, type: e.type ?? typeOf(e), title: e.title, url: e.url,
-      date: e.date.toISOString().slice(0, 10), summary: e.summary, image: e.image,
+      date: e.date.toISOString().slice(0, 10), summary: e.summary, image: e.image, read: e.read,
     });
   }
   console.log(`${tool.name}, ${source.name}: ${list.length} entries`);
@@ -237,6 +263,46 @@ const results = await Promise.all(TOOLS.map(async ({ sources, logo, logoUrl, ...
   }
   return { tool: { ...tool, logo: logoOf(logo, logoUrl), failed }, entries: [...found.values()] };
 }));
+// The part of a page between its first <tag and its last </tag>
+function inside(html, tag) {
+  const start = html.indexOf(`<${tag}`);
+  const end = html.lastIndexOf(`</${tag}>`);
+  return start >= 0 && end > start ? html.slice(start, end) : '';
+}
+// The page without its scripts and styles, whose code is not read
+function withoutCode(html) {
+  let out = html;
+  for (const tag of ['script', 'style']) {
+    let start = out.indexOf(`<${tag}`);
+    while (start >= 0) {
+      const end = out.indexOf(`</${tag}>`, start);
+      if (end < 0) break;
+      out = out.slice(0, start) + out.slice(end + tag.length + 3);
+      start = out.indexOf(`<${tag}`, start);
+    }
+  }
+  return out;
+}
+// The reading time of an article whose feed gives only a summary, from its page; 0 when the page cannot be read
+async function pageReadingTime(url) {
+  try {
+    const html = withoutCode(await (await get(url)).text());
+    // A newsletter (JavaScript Weekly) has neither: its whole page is the issue
+    const body = inside(html, 'article') || inside(html, 'main') || inside(html, 'body');
+    return body ? readingTime(body) : 0;
+  } catch {
+    return 0;
+  }
+}
+// Each page is read once: its time is kept from the last build; a page that could not be read is tried again
+const knownTimes = new Map(lastBuild.entries.filter((e) => e.read > 0).map((e) => [e.url, e.read]));
+const toTime = results.flatMap((r) => r.entries).filter((e) => e.type === 'article' && e.read === undefined);
+for (let i = 0; i < toTime.length; i += 6) {
+  await Promise.all(toTime.slice(i, i + 6).map(async (e) => {
+    e.read = knownTimes.get(e.url) ?? await pageReadingTime(e.url);
+  }));
+}
+
 const entries = results.flatMap((r) => r.entries).sort((a, b) => b.date.localeCompare(a.date));
 const tools = results.map((r) => r.tool);
 

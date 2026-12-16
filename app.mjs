@@ -1,18 +1,28 @@
 // The Release Tracker app: serves the page on this computer only and lets it add or remove a tool.
-// node app.mjs, then open the address it shows (PORT=4321 by default); node app.mjs --open opens it in the browser.
+// node app.mjs, then open the address it shows; node app.mjs --open opens it in the browser.
+// It takes the port of its last start when it is free (4321 the first time), else a free one; PORT=<port> asks for another one first.
 import { execFile } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
+import { watchFile } from 'node:fs';
+import { readFile, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { findTool, makeTool, readTools, saveTools } from './tools-lib.mjs';
 
-const PORT = Number(process.env.PORT) || 4321;
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 const DIST = join(ROOT, 'dist');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.json': 'application/json', '.xml': 'application/atom+xml', '.png': 'image/png', '.ttf': 'font/ttf' };
-const HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
+// The browsers send release-tracker.localhost to this computer: the address names the app
+const NAMES = ['release-tracker.localhost', '127.0.0.1', 'localhost'];
+const PORT_FILE = join(ROOT, '.port');
+let port = 0;
+const address = () => `http://release-tracker.localhost:${port}/`;
 let busy = false;
+// The pages open in the browser, each with its stream of events: they reload when they are told
+const pages = new Set();
+const INDEX = join(DIST, 'index.html');
+// The time a page left open takes to find the app again after it starts (it tries every second)
+const WAIT = 2500;
 
 // Rebuilds the page; only the tools of `only` are read again, the others come from the last build
 function build(only) {
@@ -36,10 +46,10 @@ async function readBody(req) {
 }
 
 // Only this page may change the tools: another site open in the browser cannot (same host and origin)
-const fromPage = (req) => HOSTS.has(req.headers.host) && req.headers.origin === `http://${req.headers.host}`;
+const fromPage = (req) => NAMES.some((name) => req.headers.host === `${name}:${port}`) && req.headers.origin === `http://${req.headers.host}`;
 const isAddress = (u) => typeof u === 'string' && u.startsWith('https://');
 
-// The search of feeds for the page: Feedly lets only a page opened as a file ask it directly
+// The search of feeds for the page: Feedly does not let a page of another site ask it
 async function searchFeeds(res, query) {
   try {
     const feedly = await fetch(`https://cloud.feedly.com/v3/search/feeds?count=6&query=${encodeURIComponent(decodeURIComponent(query))}`, { signal: AbortSignal.timeout(15_000) });
@@ -107,8 +117,29 @@ function change(req, res, tools) {
   return send(res, 404, { error: 'Unknown request.' });
 }
 
+const builtAt = async () => (await stat(INDEX)).mtimeMs;
+const tell = (res, message) => res.write(`data: ${JSON.stringify(message)}\n\n`);
+
+// The stream of a page: the time of the last build, then a message each time it should reload
+async function events(req, res) {
+  res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
+  res.write('retry: 1000\n\n');
+  pages.add(res);
+  req.on('close', () => pages.delete(res));
+  tell(res, { built: await builtAt() });
+}
+
+// Started again while it runs: the pages open reload, instead of a new tab
+function showPages(res) {
+  for (const page of pages) tell(page, { reload: true });
+  return send(res, 200, { shown: pages.size });
+}
+
 async function api(req, res) {
   if (req.method !== 'GET' && !fromPage(req)) return send(res, 403, { error: 'Only the Release Tracker page can change the tools.' });
+  if (req.method === 'GET' && req.url === '/api/status') return send(res, 200, { app: 'release-tracker', built: await builtAt() });
+  if (req.method === 'GET' && req.url === '/api/events') return events(req, res);
+  if (req.method === 'POST' && req.url === '/api/show') return showPages(res);
   const search = req.method === 'GET' && /^\/api\/feeds\?q=([^&]{1,200})$/.exec(req.url);
   if (search) return searchFeeds(res, search[1]);
   const tools = await readTools();
@@ -137,7 +168,8 @@ async function file(req, res) {
 
 function openPage() {
   if (!process.argv.includes('--open')) return;
-  const url = `http://127.0.0.1:${PORT}/`;
+  const url = address();
+  console.log(`Opening ${url} in the browser`);
   const [command, args] = { win32: ['cmd', ['/c', 'start', '', url]], darwin: ['open', [url]] }[process.platform] ?? ['xdg-open', [url]];
   execFile(command, args, () => {});
 }
@@ -148,13 +180,57 @@ const server = createServer((req, res) => {
     if (!res.headersSent) send(res, 500, { error: 'Something went wrong: start the app again and try once more.' });
   });
 });
-server.on('error', (error) => {
-  if (error.code !== 'EADDRINUSE') throw error;
-  // The app already runs: its page opens again
-  console.log(`Release Tracker already runs: http://127.0.0.1:${PORT}`);
-  openPage();
+// Asks the app that runs to reload its pages; false when no page is open
+async function showRunning(wanted) {
+  try {
+    const res = await fetch(`http://127.0.0.1:${wanted}/api/show`, { method: 'POST', headers: { origin: `http://127.0.0.1:${wanted}` }, signal: AbortSignal.timeout(2000) });
+    return (await res.json()).shown > 0;
+  } catch {
+    return false;
+  }
+}
+
+// Whether Release Tracker already answers on this port
+async function runsOn(wanted) {
+  try {
+    const res = await fetch(`http://127.0.0.1:${wanted}/api/status`, { signal: AbortSignal.timeout(2000) });
+    return (await res.json()).app === 'release-tracker';
+  } catch {
+    return false;
+  }
+}
+
+const listen = (wanted) => new Promise((resolve, reject) => {
+  server.once('error', reject);
+  server.listen(wanted, '127.0.0.1', () => {
+    server.off('error', reject);
+    resolve(server.address().port);
+  });
 });
-server.listen(PORT, '127.0.0.1', () => {
-  console.log(`Release Tracker: http://127.0.0.1:${PORT}  (Ctrl+C, close this window or Stop the app in the page to stop)`);
-  openPage();
-});
+
+process.title = 'Release Tracker';
+// The port of the last start, so that a page left open finds the app again
+const wanted = Number(process.env.PORT) || Number(await readFile(PORT_FILE, 'utf8').catch(() => '')) || 4321;
+if (await runsOn(wanted)) {
+  // The app already runs: its pages reload, or one opens when there is none
+  port = wanted;
+  console.log(`Release Tracker already runs: ${address()}`);
+  if (process.argv.includes('--open') && await showRunning(wanted)) console.log('Its page reloads in the browser');
+  else openPage();
+} else {
+  try {
+    port = await listen(wanted);
+  } catch (error) {
+    if (!['EADDRINUSE', 'EACCES'].includes(error.code)) throw error;
+    // Another program uses this port: the system gives a free one
+    port = await listen(0);
+  }
+  if (!process.env.PORT) await writeFile(PORT_FILE, `${port}\n`);
+  console.log(`Release Tracker: ${address()}  (Ctrl+C, close this window or Stop the app in the page to stop)`);
+  // The page built again (a tool added, node build.mjs): the pages reload
+  watchFile(INDEX, { interval: 1000 }, (now, before) => {
+    if (now.mtimeMs !== before.mtimeMs) for (const page of pages) tell(page, { built: now.mtimeMs });
+  });
+  // A page left open finds the app again and reloads: no new tab then
+  setTimeout(() => pages.size || openPage(), WAIT);
+}

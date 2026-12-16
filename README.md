@@ -10,18 +10,16 @@ node build.mjs
 
 It reads every source of `tools.json` and writes `dist/index.html` and `dist/feed.xml`. Node.js 20 or later, no package to install.
 
-## Add or remove a tool in the page
+## Open the page
 
-Open `dist/index.html` and click the gear next to **Tools**. Removing a tool hides it; **Add back** shows it again.
-**Find on GitHub** and **Find on Feedly** look for the repository and the feed from the name of the tool: click one of the answers to fill the field.
-A tool added there reads its GitHub releases and its feed (through Feedly, with the pictures); its news are read again once a day.
-These changes stay in this browser only: to change tools.json itself, use the app or the command line below.
+Open the page through the app (below): opened as a file, `dist/index.html` only says how to open it.
 
 ## Use the app
 
-Double-click `Release Tracker.cmd` (or run `node app.mjs --open`). The page opens in the browser, at http://127.0.0.1:4321, on this computer only.
-The gear next to **Tools** adds or removes a tool: give its name, its GitHub repository and/or the address of its feed. The page is rebuilt at once.
+Double-click `Release Tracker.cmd` (or run `node app.mjs --open`). The page opens in the browser, at http://release-tracker.localhost:4321, on this computer only. When another program uses this port, the app takes a free one, and keeps it for its next starts.
+The gear next to **Tools** adds or removes a tool: give its name, its GitHub repository and/or the address of its feed. **Find on GitHub** and **Find on Feedly** look for them from the name of the tool: click one of the answers to fill the field. The page is rebuilt at once.
 Close the black window, or click **Stop the app** under the gear, to stop the app. Started again while it runs, it only opens the page.
+The page reloads by itself when it is built again (a tool added elsewhere, `node build.mjs`) and when the app starts again after it stopped.
 
 To start it without the black window, as a shortcut on the Desktop can do, run it hidden:
 
@@ -46,4 +44,4 @@ node tools.mjs help
 
 Then run `node build.mjs` again.
 
-The tools with their own reader (the Claude changelog, the ChatGPT release notes, the .NET and Python releases) are set in `tools.json` by hand.
+The tools with their own reader (the Claude changelog, the ChatGPT and Gemini release notes, the .NET and Python releases) are set in `tools.json` by hand.

@@ -1,7 +1,7 @@
 [
   {
     "id": "claude",
-    "name": "Anthropic",
+    "name": "Claude",
     "color": "#F2B38B",
     "logo": "claude.png",
     "sources": [
@@ -27,7 +27,7 @@
   },
   {
     "id": "chatgpt",
-    "name": "OpenAI",
+    "name": "ChatGPT",
     "color": "#7FD8B0",
     "logo": "chatgpt.png",
     "sources": [
@@ -41,6 +41,44 @@
         "name": "Feedly (OpenAI News)",
         "url": "https://openai.com/news",
         "feed": "https://openai.com/news/rss.xml"
+      }
+    ]
+  },
+  {
+    "id": "gemini",
+    "name": "Gemini",
+    "color": "#8FD3D9",
+    "logo": "gemini.png",
+    "sources": [
+      {
+        "type": "gemini-release-notes",
+        "name": "the Gemini release notes",
+        "url": "https://gemini.google/release-notes/"
+      },
+      {
+        "type": "feedly",
+        "name": "Feedly (the Gemini blog of Google)",
+        "url": "https://blog.google/products/gemini/",
+        "feed": "https://blog.google/products/gemini/rss/"
+      }
+    ]
+  },
+  {
+    "id": "python",
+    "name": "Python",
+    "color": "#6FA8DC",
+    "logo": "python.png",
+    "sources": [
+      {
+        "type": "python-releases",
+        "name": "the Python releases",
+        "url": "https://www.python.org/downloads/"
+      },
+      {
+        "type": "feedly",
+        "name": "Feedly (Python Insider)",
+        "url": "https://blog.python.org/",
+        "feed": "http://blog.python.org/feeds/posts/default"
       }
     ]
   },
@@ -64,21 +102,22 @@
     ]
   },
   {
-    "id": "python",
-    "name": "Python",
-    "color": "#6FA8DC",
-    "logo": "python.png",
+    "id": "javascript",
+    "name": "JavaScript",
+    "color": "#EBD592",
+    "logo": "javascript.png",
     "sources": [
       {
-        "type": "python-releases",
-        "name": "the Python releases",
-        "url": "https://www.python.org/downloads/"
+        "type": "github",
+        "name": "the Node.js releases",
+        "url": "https://github.com/nodejs/node/releases",
+        "repo": "nodejs/node"
       },
       {
         "type": "feedly",
-        "name": "Feedly (Python Insider)",
-        "url": "https://blog.python.org/",
-        "feed": "http://blog.python.org/feeds/posts/default"
+        "name": "Feedly (JavaScript Weekly)",
+        "url": "https://javascriptweekly.com/",
+        "feed": "http://javascriptweekly.com/rss"
       }
     ]
   }

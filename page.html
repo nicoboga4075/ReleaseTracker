@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
+<!-- Opened as a file (double-click on index.html), the page only tells how to open it -->
+<script>if (location.protocol === 'file:') document.documentElement.classList.add('file');</script>
 <title>Release Tracker</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Ccircle cx='10' cy='10' r='10' fill='%23151A27'/%3E%3Cpath d='M5 13h2v2H5zm4-4h2v6H9zm4-4h2v10h-2z' fill='white'/%3E%3C/svg%3E">
 <link rel="alternate" type="application/atom+xml" title="Release Tracker" href="feed.xml">
@@ -17,6 +19,10 @@
 /* tool colors */
 * { box-sizing: border-box; }
 html { background: var(--page); }
+#as-file { display: none; }
+html.file body > :not(#as-file, svg) { display: none !important; }
+html.file #as-file { grid-column: 1 / -1; grid-row: 1 / -1; display: grid; place-content: center; justify-items: center; gap: 18px; padding: 24px; text-align: center; }
+#as-file p { max-width: 46ch; font-size: 16px; color: var(--muted); }
 body { margin: 0; min-height: 100vh; display: grid; grid-template: auto 1fr auto / 280px 1fr; color: var(--text); font: 14px/1.5 Poppins, "Segoe UI", sans-serif; }
 [hidden] { display: none !important; }
 button, input { font: inherit; color: inherit; }
@@ -116,6 +122,7 @@ main { min-width: 0; padding: 16px 24px 40px 28px; }
 .button:disabled { opacity: 0.45; cursor: default; }
 .note { display: flex; gap: 12px; margin-top: 16px; padding: 14px 18px; border-radius: 8px; background: var(--card); }
 .note svg { color: var(--bad); }
+.note.stopped svg { color: var(--good); }
 a { color: inherit; }
 
 .day { display: grid; grid-template-columns: 112px 1fr; gap: 20px; margin-top: 28px; }
@@ -126,7 +133,7 @@ a { color: inherit; }
 .day li + li { border-top: 1px solid var(--button); }
 .day li:hover { background: var(--button); }
 .day img { width: 28px; height: 28px; grid-row: 1 / span 2; align-self: center; }
-.day img.thumb { grid-column: 3; grid-row: 1 / span 2; width: 160px; height: 90px; margin: 0 0 0 14px; object-fit: cover; border-radius: 10px; background: var(--button); }
+.day .thumb { grid-column: 3; grid-row: 1 / span 2; width: 160px; height: 90px; margin: 0 0 0 14px; object-fit: cover; border-radius: 10px; background: var(--button); }
 .day h3 { grid-column: 2; margin-left: 14px; font-size: 15px; font-weight: 500; overflow-wrap: anywhere; align-self: end; }
 .day li:not(:has(p)) h3 { grid-row: 1 / span 2; align-self: center; }
 .day h3 a { text-decoration: none; }
@@ -138,6 +145,11 @@ a { color: inherit; }
 .tag { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; grid-column: 4; grid-row: 1 / span 2; align-self: center; margin-left: 28px; width: 150px; }
 /* The same width for every category, so that the pictures line up */
 .tag svg { width: 16px; height: 16px; }
+.tag small { display: block; font-size: 12px; color: var(--muted); }
+/* News without a picture show the rocket of Release Tracker */
+.day .thumb.default { display: grid; place-items: center; background: #FFFFFF; }
+.day .thumb.default svg { width: 40px; height: 40px; fill: var(--deep); }
+@media (max-width: 760px) { .day .thumb.default { display: none; } }
 #more { margin: 28px auto 0; display: flex; }
 #empty { margin-top: 60px; text-align: center; }
 #empty p { margin-bottom: 16px; font-size: 16px; }
@@ -162,7 +174,7 @@ footer svg.i { width: 16px; height: 16px; }
   .period { width: 100%; } .period svg { display: none; } .period label { flex: 1; text-align: center; } .period span { padding: 10px 2px; font-size: 13px; }
   .day { grid-template-columns: minmax(0, 1fr); gap: 8px; } .day h2 { position: static; } .day h2 small { display: inline; margin-left: 8px; }
   .day li { grid-template-columns: 28px minmax(0, 1fr); gap: 2px 14px; padding: 13px 14px; }
-  .day h3, .day p, .tag, .day img.thumb { margin-left: 0; } .day h3 { grid-column: 2; }
+  .day h3, .day p, .tag, .day .thumb { margin-left: 0; } .day h3 { grid-column: 2; }
   .day img, .day .initial { grid-row: 1; align-self: start; margin-top: 1px; }
   .tag { grid-column: 2; grid-row: 3; align-self: start; } .day p { grid-column: 2; align-self: start; }
   .day img.thumb { grid-column: 2; grid-row: 4; width: 100%; height: auto; aspect-ratio: 16 / 9; margin-top: 8px; }
@@ -171,6 +183,7 @@ footer svg.i { width: 16px; height: 16px; }
 </head>
 <body>
 <svg hidden><!-- icons --></svg>
+<div id="as-file"><div class="badge"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M10.76 6.43a2 2 0 1 1 2.82 2.82 2 2 0 0 1-2.82-2.82m2.11.7a1 1 0 1 0-1.4 1.42 1 1 0 0 0 1.4-1.42m-1.12 7.37a1.5 1.5 0 0 1-1.7-.3l-.61-.6-.74 1.22a.5.5 0 0 1-.78.1L5.1 12.09a.5.5 0 0 1 .1-.79l1.22-.73-.61-.6a1.5 1.5 0 0 1-.3-1.71L4.38 7.14a.5.5 0 0 1 0-.7l1.06-1.07a3 3 0 0 1 3.42-.59l.93-.93a6.3 6.3 0 0 1 6.33-1.56c.76.24 1.36.83 1.6 1.6a6.3 6.3 0 0 1-1.56 6.32l-.94.94a3 3 0 0 1-.58 3.41l-1.06 1.06a.5.5 0 0 1-.71 0zm4.08-11.26a5.3 5.3 0 0 0-5.33 1.31l-.81.82-.7.7h-.01L6.86 8.2l-.4.4a.5.5 0 0 0 .05.66l4.24 4.24c.18.18.46.2.66.05l.4-.4 2.12-2.12.7-.71.82-.81a5.3 5.3 0 0 0 1.31-5.33c-.14-.45-.49-.8-.93-.94m-3.31 10.62.7.7.7-.7a2 2 0 0 0 .53-1.93zm-4.44-8.3a2 2 0 0 0-1.93.52l-.7.7.7.71zm.63 7.31L7.14 11.3l-.89.53 1.93 1.93zm-2.9 2.04a.5.5 0 1 0-.71-.7l-1.77 1.76a.5.5 0 1 0 .7.71zM4.38 12.8c.2.2.2.51 0 .7l-.71.72a.5.5 0 0 1-.7-.71l.7-.71c.2-.2.51-.2.7 0m2.83 3.54a.5.5 0 0 0-.7-.71l-.72.7a.5.5 0 1 0 .7.72z"/></svg></div><h1>Release Tracker</h1><p>Double-click Release Tracker on the Desktop to open it. Opened as a file, this page shows nothing.</p></div>
 <header>
   <div class="badge"><svg aria-hidden="true"><use href="#i-rocket"/></svg></div>
   <h1>Release Tracker</h1>
@@ -221,37 +234,16 @@ footer svg.i { width: 16px; height: 16px; }
 <script type="module">
 const data = JSON.parse(document.getElementById('data').textContent);
 const { updated } = data;
-// Opened as a file (double-click on index.html), the page keeps its own changes in this browser:
-// the tools removed, and the tools added with their news. Opened through the app, tools.json holds them.
-const HERE = location.protocol === 'file:';
-// The picture of the GitHub account of a repository, as nodejs for nodejs/node: most often the logo of the tool
-function githubLogo(repo) {
-  return repo ? `https://github.com/${repo.split('/')[0]}.png?size=64` : null;
-}
-const MINE = 'release-tracker-tools';
-const mine = (() => {
-  try {
-    return { hidden: [], added: [], ...JSON.parse(localStorage.getItem(MINE)) };
-  } catch {
-    return { hidden: [], added: [] };
-  }
-})();
-if (!HERE) Object.assign(mine, { hidden: [], added: [] });
-const tools = [
-  ...data.tools.filter((t) => !mine.hidden.includes(t.id)),
-  ...mine.added.map(({ id, name, color, repo, logo }) => ({ id, name, color, logo: logo ?? githubLogo(repo), failed: [] })),
-];
-const entries = [
-  ...data.entries.filter((e) => !mine.hidden.includes(e.tool)),
-  ...mine.added.flatMap((t) => t.entries),
-].sort((a, b) => b.date.localeCompare(a.date));
-document.head.append(Object.assign(document.createElement('style'), { textContent: mine.added.map((t) => `.t-${t.id} { --tool: ${t.color}; }`).join(' ') }));
+const { tools } = data;
+const entries = [...data.entries];
 const TYPES = [
   ['model', 'AI models', 'bot'], ['update', 'New and improved', 'sparkle'], ['beta', 'Beta or preview', 'beaker'],
   ['security', 'Security fixes', 'shield_checkmark'], ['retired', 'Retired', 'prohibited'], ['article', 'Articles', 'news'],
 ];
 const PERIODS = [[30, '30 days'], [91, '3 months'], [183, '6 months'], [365, '1 year'], [0, 'All']];
 const START = 183;
+// Clear filters shows all the news, of every period
+const ALL = 0;
 const STEP = 60;
 const DAY = 864e5;
 const $ = (id) => document.getElementById(id);
@@ -347,6 +339,18 @@ function drawBars(found) {
   }));
 }
 
+// The picture of a piece of news, or the rocket of Release Tracker when it has none or it cannot load
+function thumb(address) {
+  const rocket = () => {
+    const box = el('span', { className: 'thumb default' }, icon('rocket'));
+    box.setAttribute('aria-hidden', 'true');
+    return box;
+  };
+  if (!address) return rocket();
+  const img = el('img', { className: 'thumb', src: address, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer' });
+  img.onerror = () => img.replaceWith(rocket());
+  return img;
+}
 function show(keep) {
   if (!keep) state.shown = STEP;
   const found = entries.filter((e) => matches(e));
@@ -367,8 +371,9 @@ function show(keep) {
       if (image.tagName === 'IMG') image.alt = byId[e.tool].name;
       else image.setAttribute('aria-label', byId[e.tool].name);
       image.title = byId[e.tool].name;
-      const row = el('li', { className: `t-${e.tool}` }, image, el('h3', {}, el('a', { href: e.url, target: '_blank', rel: 'noopener', textContent: e.title })), el('span', { className: `tag ${id}` }, icon(glyph), name));
-      if (e.image) row.append(el('img', { className: 'thumb', src: e.image, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer' }));
+      const label = e.read ? el('span', {}, name, el('small', { textContent: `${e.read} min read` })) : name;
+      const row = el('li', { className: `t-${e.tool}` }, image, el('h3', {}, el('a', { href: e.url, target: '_blank', rel: 'noopener', textContent: e.title })), el('span', { className: `tag ${id}` }, icon(glyph), label));
+      row.append(thumb(e.image));
       if (e.summary) row.append(el('p', { textContent: e.summary }));
       return row;
     })))));
@@ -377,161 +382,23 @@ function show(keep) {
   $('more').hidden = found.length <= state.shown;
   $('empty').hidden = found.length > 0;
   // Always shown, so that it does not move the other controls; it only works once a filter is set
-  $('clear').disabled = !(state.tool.size || state.type.size || state.words.length || state.days !== START);
+  $('clear').disabled = !(state.tool.size || state.type.size || state.words.length || state.days !== ALL);
 }
 function clearFilters() {
   state.tool.clear();
   state.type.clear();
   state.words = [];
-  state.days = START;
+  state.days = ALL;
   $('search').value = '';
-  document.querySelector(`input[value="${START}"]`).checked = true;
+  document.querySelector(`input[value="${ALL}"]`).checked = true;
   show();
   $('search').focus();
 }
-// Add or remove a tool. Through the app (app.mjs), it changes tools.json and rebuilds the page.
-// In the page alone, it reads GitHub (which allows it) and the feeds that allow it, and keeps the result in this browser.
-const COLORS = ['#E8A0BF', '#EBD592', '#8FD3D9', '#C9B79C', '#F2B38B', '#7FD8B0', '#B3A4F5', '#6FA8DC'];
-const saveMine = () => localStorage.setItem(MINE, JSON.stringify(mine));
-// Each tag becomes a space; a < without its > stays as it is
-function stripTags(html) {
-  let out = '';
-  let from = 0;
-  let open = html.indexOf('<');
-  while (open >= 0) {
-    const close = html.indexOf('>', open + 1);
-    if (close < 0) break;
-    if (close > open + 1) {
-      out += `${html.slice(from, open)} `;
-      from = close + 1;
-    }
-    open = html.indexOf('<', close + 1);
-  }
-  return out + html.slice(from);
-}
-const plain = (s = '') => stripTags(s.replace(/\]\([^)]*\)/g, ']')).replace(/&[#\w]+;/g, ' ').replace(/[#*_`>|[\]]/g, ' ').replace(/\s+/g, ' ').trim();
-const short = (s, max = 220) => (s.length <= max ? s : `${s.slice(0, s.lastIndexOf(' ', max))}…`);
-const slug = (name) => simple(name).split(/[^a-z0-9]+/).filter(Boolean).join('-');
-const trimSlashes = (s) => {
-  let end = s.length;
-  while (end > 0 && s[end - 1] === '/') end -= 1;
-  return s.slice(0, end);
-};
-const streamOf = (address) => encodeURIComponent(`feed/${address}`);
-function kindOf(title, text, prerelease) {
-  if (/\b(retir|sunset|deprecat|discontinu|end of life)/i.test(title)) return 'retired';
-  if (prerelease || /\b(alpha|beta|preview|rc)\b/i.test(title)) return 'beta';
-  // Only the start of the notes: a security release says so at once, other notes may name a security fix further down
-  if (/\bsecurity (release|fix|update)/i.test(`${title} ${text.slice(0, 200)}`)) return 'security';
-  return 'update';
-}
-async function readGithub(repo) {
-  let res;
-  try {
-    res = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=100`, { headers: { accept: 'application/vnd.github+json' } });
-  } catch {
-    throw new Error('GitHub could not be reached: check the Internet connection and try again.');
-  }
-  if (res.status === 404) throw new Error(`${repo} was not found on GitHub: write owner/repo, as nodejs/node.`);
-  if (res.status === 403 || res.status === 429) throw new Error('GitHub refuses more requests for now: try again in an hour.');
-  if (!res.ok) throw new Error(`GitHub answered ${res.status}: try again later.`);
-  const list = (await res.json()).filter((r) => !r.draft && r.published_at).map((r) => {
-    const text = plain(r.body ?? '');
-    const title = r.name || r.tag_name;
-    return { title, url: r.html_url, date: r.published_at.slice(0, 10), summary: short(text), type: kindOf(title, text, r.prerelease) };
-  });
-  if (!list.length) throw new Error(`${repo} has no release on GitHub: give its feed instead.`);
-  return list;
-}
-// Feedly lets a page read any feed it knows, with the pictures; the feed itself is tried when Feedly has nothing
-async function readFeedly(address) {
-  const res = await fetch(`https://cloud.feedly.com/v3/streams/contents?count=100&streamId=${streamOf(address)}`);
-  if (!res.ok) return [];
-  const { items = [] } = await res.json();
-  return items.map((item) => ({
-    title: plain(item.title ?? ''), url: item.canonicalUrl ?? item.alternate?.[0]?.href ?? '',
-    date: new Date(item.published).toISOString().slice(0, 10),
-    summary: short(plain(item.summary?.content ?? item.content?.content ?? '')), type: 'article',
-    image: /^https:\/\//.test(item.visual?.url ?? '') ? item.visual.url : undefined,
-  })).filter((e) => e.title && e.url.startsWith('https://'));
-}
-async function feedIcon(address) {
-  try {
-    const res = await fetch(`https://cloud.feedly.com/v3/feeds/${streamOf(address)}`);
-    const info = await res.json();
-    return [info.iconUrl, info.visualUrl].find((u) => /^https:\/\//.test(u ?? '')) ?? null;
-  } catch {
-    return null;
-  }
-}
-async function readFeed(address) {
-  const viaFeedly = await readFeedly(address).catch(() => []);
-  if (viaFeedly.length) return viaFeedly;
-  let res;
-  try {
-    res = await fetch(address);
-  } catch {
-    throw new Error('Feedly does not know this feed and its site does not let a page read it: click Find on Feedly to pick another one.');
-  }
-  if (!res.ok) throw new Error(`The feed answered ${res.status}: check its address.`);
-  const xml = new DOMParser().parseFromString(await res.text(), 'application/xml');
-  const items = [...xml.querySelectorAll('item, entry')];
-  if (!items.length) throw new Error('This address is not a feed: check it, it often ends with rss, feed or .xml.');
-  return items.map((item) => {
-    const get = (name) => item.getElementsByTagName(name)[0]?.textContent.trim() ?? '';
-    const date = new Date(get('pubDate') || get('published') || get('updated'));
-    const link = [...item.getElementsByTagName('link')].find((l) => !l.getAttribute('rel') || l.getAttribute('rel') === 'alternate');
-    return {
-      title: plain(get('title')), url: link?.getAttribute('href') || link?.textContent.trim() || '',
-      date: Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10),
-      summary: short(plain(get('description') || get('summary') || get('content'))), type: 'article',
-    };
-  }).filter((e) => e.title && e.url.startsWith('https://') && e.date);
-}
-// Reads the sources of a tool added in the page; the news are kept only when at least one source answers
-async function readMine({ id, repo, feed }) {
-  const found = [];
-  const errors = [];
-  for (const [address, read] of [[repo, readGithub], [feed, readFeed]]) {
-    if (!address) continue;
-    try {
-      found.push(...(await read(address)));
-    } catch (error) {
-      errors.push(error.message);
-    }
-  }
-  return { entries: found.map((e) => ({ ...e, tool: id })), errors };
-}
-async function addHere(form) {
-  const name = form.name.trim();
-  const repo = trimSlashes(form.repo.trim().replace(/^https:\/\/github\.com\//, ''));
-  const feed = form.feed.trim();
-  if (!slug(name)) throw new Error('Give the name of the tool, with at least one letter or digit.');
-  if (tools.some((t) => t.name.toLowerCase() === name.toLowerCase())) throw new Error(`${name} is already followed.`);
-  if (repo && !/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error(`${repo} is not a GitHub repository: write owner/repo, as nodejs/node.`);
-  if (feed && !/^https?:\/\/\S+$/.test(feed)) throw new Error(`${feed} is not the address of a feed: it starts with https://`);
-  if (!repo && !feed) throw new Error('Give at least one source: a GitHub repository or the address of a feed.');
-  const tool = { id: `my-${slug(name)}-${Date.now().toString(36)}`, name, color: COLORS[mine.added.length % COLORS.length], repo, feed };
-  // Without a repository, the icon that Feedly knows for the feed
-  if (!repo) tool.logo = await feedIcon(feed);
-  const { entries: found, errors } = await readMine(tool);
-  if (!found.length) throw new Error(errors.join(' '));
-  mine.added.push({ ...tool, checked: Date.now(), entries: found });
-  saveMine();
-  return { name, found: found.length, failed: errors };
-}
-function removeHere(id) {
-  const name = tools.find((t) => t.id === id).name;
-  if (mine.added.some((t) => t.id === id)) mine.added = mine.added.filter((t) => t.id !== id);
-  else mine.hidden.push(id);
-  saveMine();
-  return { name };
-}
-
+// Add or remove a tool: the app (app.mjs) changes tools.json and rebuilds the page
 async function ask(method, path, body) {
   const res = await fetch(path, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
   const answer = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(answer.error ?? 'The app did not answer: check that it still runs (open Release Tracker.cmd).');
+  if (!res.ok) throw new Error(answer.error ?? 'The app did not answer: double-click Release Tracker on the Desktop to start it again.');
   return answer;
 }
 function working(text, kind = '') {
@@ -539,7 +406,9 @@ function working(text, kind = '') {
   $('work').className = kind;
   $('manager').setAttribute('aria-busy', String(kind === 'busy'));
 }
+let changing = false;
 async function change(text, request, done) {
+  changing = true;
   working(text, 'busy');
   try {
     const answer = await request();
@@ -547,6 +416,7 @@ async function change(text, request, done) {
     setTimeout(() => location.reload(), 900);
   } catch (error) {
     working(error.message, 'bad');
+    changing = false;
   }
 }
 function fillManager() {
@@ -559,21 +429,11 @@ function fillManager() {
         remove.lastChild.textContent = 'Click to confirm';
         return;
       }
-      change(`Removing ${t.name}…`, async () => (HERE ? removeHere(t.id) : ask('DELETE', `/api/tools/${t.id}`)), (a) => `${a.name} removed.`);
+      change(`Removing ${t.name}…`, () => ask('DELETE', `/api/tools/${t.id}`), (a) => `${a.name} removed.`);
     };
     return el('li', {}, logo(t), el('span', {}, el('strong', { textContent: t.name }), el('small', { textContent: `${count} pieces of news in all` })), remove);
   });
-  // In the page alone, a tool of the list that was removed can come back
-  const back = data.tools.filter((t) => mine.hidden.includes(t.id)).map((t) => {
-    const button = el('button', { type: 'button', className: 'remove' }, icon('add'), 'Add back');
-    button.onclick = () => change(`Adding ${t.name} back…`, async () => {
-      mine.hidden = mine.hidden.filter((id) => id !== t.id);
-      saveMine();
-      return { name: t.name };
-    }, (a) => `${a.name} is back.`);
-    return el('li', { className: 'removed' }, logo(t), el('span', {}, el('strong', { textContent: t.name }), el('small', { textContent: 'Removed' })), button);
-  });
-  $('followed').replaceChildren(...rows, ...back);
+  $('followed').replaceChildren(...rows);
 }
 // The buttons that find the repository and the feed from the name of the tool
 const big = (n) => (n >= 1000 ? `${Math.round(n / 100) / 10}k` : String(n));
@@ -589,13 +449,13 @@ const FINDERS = {
     const items = (await res.json()).items.map((r, i) => ({ r, i })).sort((a, b) => official(a.r) - official(b.r) || a.i - b.i).slice(0, 5);
     return items.map(({ r }) => ({ value: r.full_name, title: r.full_name, side: `${big(r.stargazers_count)} stars`, note: r.description ?? '' }));
   },
-  // Feedly lets a page opened as a file search it; through the app, the app asks Feedly
+  // Feedly does not let a page of another site search it: the app asks it
   // Feedly finds "nodejs" but not "Node.js": the name is tried as typed, then without its signs
   async feed(name) {
     const word = simple(name).replace(/[^a-z0-9]+/g, '');
     let results = [];
     for (const query of [...new Set([name, word])].filter(Boolean)) {
-      const res = await fetch(HERE ? `https://cloud.feedly.com/v3/search/feeds?count=6&query=${encodeURIComponent(query)}` : `/api/feeds?q=${encodeURIComponent(query)}`);
+      const res = await fetch(`/api/feeds?q=${encodeURIComponent(query)}`);
       if (!res.ok) throw new Error(`Feedly answered ${res.status}: try again later.`);
       results = (await res.json()).results ?? [];
       if (results.length) break;
@@ -635,41 +495,47 @@ for (const button of document.querySelectorAll('[data-find]')) {
   };
 }
 
-$('manage').onclick = () => { fillManager(); working(HERE ? 'Your changes stay in this browser.' : ''); $('manager').showModal(); };
+$('manage').onclick = () => { fillManager(); working(''); $('manager').showModal(); };
 $('close').onclick = () => $('manager').close();
 $('add').onsubmit = (event) => {
   event.preventDefault();
   const form = Object.fromEntries(new FormData($('add')));
   const done = (a) => {
-    let missed = '';
-    if (a.failed.length) missed = HERE ? ` ${a.failed.join(' ')}` : ` ${a.failed.join(' and ')} could not be read.`;
+    const missed = a.failed.length ? ` ${a.failed.join(' and ')} could not be read.` : '';
     return `${a.name} added with ${a.found} pieces of news.${missed}`;
   };
-  if (HERE) change(`Reading the news of ${form.name.trim()}…`, () => addHere(form), done);
-  else change(`Reading the news of ${form.name.trim()}: it can take a minute…`, () => ask('POST', '/api/tools', { name: form.name, repos: [form.repo], feeds: [form.feed] }), done);
+  change(`Reading the news of ${form.name.trim()}: it can take a minute…`, () => ask('POST', '/api/tools', { name: form.name, repos: [form.repo], feeds: [form.feed] }), done);
 };
-// The tools added in the page read their news again once a day, when the page opens
-async function refreshMine() {
-  const stale = mine.added.filter((t) => Date.now() - t.checked > DAY);
-  if (!stale.length) return;
-  const counts = await Promise.all(stale.map(async (t) => {
-    const { entries: found } = await readMine(t);
-    t.checked = Date.now();
-    if (found.length) t.entries = found;
-    return found.length;
-  }));
-  saveMine();
-  if (counts.some(Boolean)) location.reload();
+// The buttons that change the tools show only when the app answers
+// The page listens to the app: it reloads itself when the page was built again (a tool added
+// elsewhere, the news of the day), when the app starts again after it stopped, or when it is started again
+let built = null;
+let stopped = false;
+function showStopped() {
+  if (stopped) return;
+  stopped = true;
+  if ($('manager').open) $('manager').close();
+  $('manage').hidden = true;
+  const text = el('p', { textContent: 'The app is stopped. The news stay readable here; this page reloads by itself when you double-click Release Tracker on the Desktop.' });
+  $('failed').prepend(el('output', { className: 'note stopped' }, icon('checkmark'), text));
 }
-// Through http, the button shows only when the app answers
-async function findApp() {
-  try {
-    await ask('GET', '/api/tools');
-    $('manage').hidden = false;
-    $('stop').hidden = false;
-  } catch {
-    // Without the app, the page cannot change the tools
-  }
+function watchApp() {
+  const source = new EventSource('/api/events');
+  source.onmessage = (event) => {
+    const message = JSON.parse(event.data);
+    if (stopped || message.reload || (built !== null && message.built !== built)) {
+      // While a tool is added or removed, the page reloads once it shows the answer
+      if (!changing) location.reload();
+      return;
+    }
+    if (built === null) {
+      $('manage').hidden = false;
+      $('stop').hidden = false;
+    }
+    built = message.built;
+  };
+  // The browser tries again every second: the message shows until the app answers
+  source.onerror = () => { if (built !== null) showStopped(); };
 }
 $('search').oninput = () => { state.words = simple($('search').value).split(/\s+/).filter(Boolean); show(); };
 $('clear').onclick = clearFilters;
@@ -677,9 +543,7 @@ $('clear-empty').onclick = clearFilters;
 $('stop').onclick = async () => {
   try {
     await ask('POST', '/api/stop');
-    $('stop').hidden = true;
-    $('add').hidden = true;
-    working('The app is stopped: you can close this tab. Open Release Tracker again to start it.', 'good');
+    showStopped();
   } catch (error) {
     working(error.message, 'bad');
   }
@@ -687,12 +551,7 @@ $('stop').onclick = async () => {
 $('more').onclick = () => { state.shown += STEP; show(true); };
 show();
 
-if (HERE) {
-  $('manage').hidden = false;
-  await refreshMine();
-} else {
-  await findApp();
-}
+if (location.protocol !== 'file:') watchApp();
 </script>
 </body>
 </html>
