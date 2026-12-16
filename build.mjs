@@ -382,8 +382,9 @@ function merge(list) {
 const entries = merge(results.flatMap((r) => r.entries).sort((a, b) => b.date.localeCompare(a.date)));
 
 // The models of an AI tool, each at the date of its first piece of news, the newest first; a model
-// named again later (Haiku 4.5 after Haiku 5.5) is left out when its family has a newer number
-const WORD = String.raw`(?: (?!(?:A|An|And|Are|At|Can|Comes|For|Gets|Has|In|Is|Now|Of|On|The|To|Will|With)\b)[A-Z][a-z]+)?`;
+// named again later (Haiku 4.5 after Haiku 5.5) is left out when its family has a newer number.
+// seen is the date of its last piece of news
+const WORD = String.raw`(?: (?!(?:A|An|And|Are|At|Can|Comes|For|Gets|Has|In|Is|Now|Of|On|The|To|Update|Will|With)\b)[A-Z][a-z]+)?`;
 const MODEL_NAME = new RegExp(String.raw`\b((?:Opus|Sonnet|Haiku|Fable|Mythos) \d+(?:\.\d+)?|GPT-\d+(?:\.\d+)?${WORD}${WORD}|Gemini \d+(?:\.\d+)?${WORD}${WORD})`, 'g');
 const numberOf = (name) => (/\d+(?:\.\d+)?/.exec(name)?.[0] ?? '0').split('.').map(Number);
 const familyOf = (name) => name.replaceAll(/\d+(?:\.\d+)?/g, '#');
@@ -393,6 +394,7 @@ function modelsOf(list) {
   for (const e of [...list].reverse()) {
     for (const [name] of e.title.matchAll(MODEL_NAME)) {
       if (!first.has(name)) first.set(name, { name, date: e.date, url: e.url });
+      first.get(name).seen = e.date;
     }
   }
   const models = [...first.values()];
@@ -463,10 +465,14 @@ function releasesOf(list) {
   const show = (r) => r && { name: r.name, date: r.date, url: r.url };
   return { kind: 'releases', latest: show(latest), others: others.map(show), preview: show(preview) };
 }
+// The other models: the newest of each family, named in a piece of news of the last 6 months
+const MODEL_DAYS = 183;
 function versionsOf(id) {
   const own = entries.filter((e) => e.tool === id);
   const models = modelsOf(own.filter((e) => e.type === 'model'));
-  if (models.length) return { kind: 'models', latest: models[0], others: models.slice(1, 4) };
+  const since = new Date(now - MODEL_DAYS * 864e5).toISOString().slice(0, 10);
+  const show = ({ name, date, url }) => ({ name, date, url });
+  if (models.length) return { kind: 'models', latest: show(models[0]), others: models.slice(1).filter((m) => m.seen >= since).map(show) };
   return releasesOf(own.filter((e) => ['update', 'security', 'beta'].includes(e.type)));
 }
 const tools = results.map((r) => ({ ...r.tool, versions: versionsOf(r.tool.id) }));
