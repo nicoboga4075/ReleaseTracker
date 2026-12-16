@@ -16,18 +16,13 @@ Open the page through the app (below): opened as a file, `dist/index.html` only 
 
 ## Use the app
 
-Double-click `Release Tracker.cmd` (or run `node app.mjs --open`). The page opens in the browser, at http://release-tracker.localhost:4321, on this computer only. When another program uses this port, the app takes a free one, and keeps it for its next starts.
+Double-click `Release Tracker.cmd`. The app starts without a window, and the page opens in the browser at http://release-tracker.localhost:4321, on this computer only. When another program uses this port, the app takes a free one, and keeps it for its next starts.
+`node app.mjs --open` starts it in a terminal instead.
 The gear next to **Tools** adds or removes a tool: give its name, its GitHub repository and/or the address of its feed. **Find on GitHub** and **Find on Feedly** look for them from the name of the tool: click one of the answers to fill the field. The page is rebuilt at once.
-Close the black window, or click **Stop the app** under the gear, to stop the app. Started again while it runs, it only opens the page.
-The page reloads by itself when it is built again (a tool added elsewhere, `node build.mjs`) and when the app starts again after it stopped.
+**Stop the app**, under the gear, stops the app and closes its port. Started again while it runs, it only reloads the page.
+The page reloads by itself when it is built again (a tool added elsewhere, `node build.mjs`) and when the app starts again.
 
-To start it without the black window, as a shortcut on the Desktop can do, run it hidden:
-
-```
-powershell -NoProfile -WindowStyle Hidden -Command "Start-Process node -ArgumentList 'app.mjs','--open' -WorkingDirectory '<folder of Release Tracker>' -WindowStyle Hidden"
-```
-
-Then **Stop the app** under the gear stops it. `assets/release-tracker.ico` is the icon for such a shortcut.
+A shortcut on the Desktop can start `Release Tracker.cmd`, with `assets/release-tracker.ico` as its icon.
 
 ## Add or remove a tool from the command line
 
