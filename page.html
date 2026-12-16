@@ -523,9 +523,11 @@ function watchApp() {
   const source = new EventSource('/api/events');
   source.onmessage = (event) => {
     const message = JSON.parse(event.data);
+    // The app is about to stop: the page waits for it to start again
+    if (message.stopping) return;
     if (stopped || message.reload || (built !== null && message.built !== built)) {
       // While a tool is added or removed, the page reloads once it shows the answer
-      if (!changing) location.reload();
+      if (!changing) location.replace('/');
       return;
     }
     if (built === null) {
@@ -543,7 +545,8 @@ $('clear-empty').onclick = clearFilters;
 $('stop').onclick = async () => {
   try {
     await ask('POST', '/api/stop');
-    showStopped();
+    // The tab reloads, then shows that the app is stopped
+    location.replace('/?stopped');
   } catch (error) {
     working(error.message, 'bad');
   }
@@ -551,7 +554,10 @@ $('stop').onclick = async () => {
 $('more').onclick = () => { state.shown += STEP; show(true); };
 show();
 
-if (location.protocol !== 'file:') watchApp();
+if (location.protocol !== 'file:') {
+  if (new URLSearchParams(location.search).has('stopped')) showStopped();
+  watchApp();
+}
 </script>
 </body>
 </html>
