@@ -2,6 +2,8 @@
 
 One page with the latest versions, release notes and articles of the tools I follow.
 
+![The page with the news of the tools, day by day](docs/screenshot.png)
+
 ## Build the page
 
 ```
