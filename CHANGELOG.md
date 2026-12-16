@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. Dates are displayed in UTC.
 
+#### v1.0.1
+
+> 16 December 2026
+
+- ✨ Update the page every hour while the app runs (16 December 2026) [`eb963be`](https://github.com/nicoboga4075/ReleaseTracker/commit/eb963be859ff00ce23ca9e1e9ee4340b2ac3ce14)
+
 #### v1.0.0
 
 > 16 December 2026
