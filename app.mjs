@@ -24,11 +24,29 @@ const INDEX = join(DIST, 'index.html');
 // The time a page left open takes to find the app again after it starts (it tries every second)
 const WAIT = 2500;
 
-// Rebuilds the page; only the tools of `only` are read again, the others come from the last build
+// Rebuilds the page; only the tools of `only` are read again, the others come from the last build;
+// without `only`, every tool is read again
 function build(only) {
+  const args = only ? ['build.mjs', `--only=${only.join(',')}`] : ['build.mjs'];
   return new Promise((resolve) => {
-    execFile(process.execPath, ['build.mjs', `--only=${only.join(',')}`], { cwd: ROOT, timeout: 300_000 }, (error, stdout, stderr) => resolve({ error, log: `${stdout}${stderr}` }));
+    execFile(process.execPath, args, { cwd: ROOT, timeout: 300_000 }, (error, stdout, stderr) => resolve({ error, log: `${stdout}${stderr}` }));
   });
+}
+
+// While the app runs, the page reads every tool again when its last build is an hour old:
+// at the start, then every 10 minutes it checks (a computer that wakes up catches up at once)
+const REFRESH = 60 * 60_000;
+const CHECK = 10 * 60_000;
+async function refresh() {
+  const age = Date.now() - await builtAt().catch(() => 0);
+  if (busy || age < REFRESH) return;
+  busy = true;
+  try {
+    const { error } = await build();
+    if (error) console.error('The page could not be updated: the app tries again in 10 minutes.');
+  } finally {
+    busy = false;
+  }
 }
 
 const send = (res, status, body) => {
@@ -234,4 +252,6 @@ if (await runsOn(wanted)) {
   });
   // A page left open finds the app again and reloads: no new tab then
   setTimeout(() => pages.size || openPage(), WAIT);
+  refresh();
+  setInterval(refresh, CHECK);
 }

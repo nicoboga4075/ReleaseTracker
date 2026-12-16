@@ -24,6 +24,7 @@ The gear next to **Tools** adds or removes a tool: give its name, its GitHub rep
 **Stop the app**, under the gear, stops the app and closes its port. Started again while it runs, it only reloads the page.
 **News** lists the release notes and articles, day by day. **Coming soon** keeps the articles of TestingCatalog and NewsIA about what a company prepares or tests. Each article names its site (testingcatalog.com, newsia.fr), and the footer credits Feedly, TestingCatalog and NewsIA.
 **Models and versions** shows the newest model or version of each tool, as its release notes give it: the other recent models, the other lines still maintained (Python 3.14, .NET 10, Node.js 24) and the next preview. The list of tools shows it too.
+While the app runs, the page reads every tool again by itself when its last update is an hour old: at the start of the app, then every hour (at once when the computer wakes up). The footer gives the day and time of the last update.
 The page reloads by itself when it is built again (a tool added elsewhere, `node build.mjs`) and when the app starts again.
 
 A shortcut on the Desktop can start `Release Tracker.cmd`, with `assets/release-tracker.ico` as its icon.

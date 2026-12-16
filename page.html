@@ -361,7 +361,7 @@ for (const t of tools) {
     $('failed').append(el('div', { className: 'note' }, icon('warning'), p));
   }
 }
-$('updated').textContent = `Updated on ${format(updated, { day: 'numeric', month: 'long', year: 'numeric' })}`;
+$('updated').textContent = `Updated on ${new Date(updated).toLocaleString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`;
 
 function matches(e, except) {
   return (except === 'tool' || !state.tool.size || toolsOf(e).some((id) => state.tool.has(id)))
