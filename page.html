@@ -91,6 +91,7 @@ dialog::backdrop { background: rgb(10 13 20 / 70%); }
 #add .hint { font-size: 12px; color: var(--muted); }
 #add .primary { justify-self: start; background: var(--pop); color: var(--deep); }
 #add .primary:hover { background: var(--muted); }
+#stop { margin-top: 14px; }
 #work { display: block; margin-top: 14px; font-size: 13px; min-height: 20px; }
 #work.bad { color: var(--bad); }
 #work.good { color: var(--good); }
@@ -214,6 +215,7 @@ footer svg.i { width: 16px; height: 16px; }
     <button class="button primary" type="submit"><svg class="i" aria-hidden="true"><use href="#i-add"/></svg>Add the tool</button>
   </form>
   <output id="work"></output>
+  <button id="stop" class="button" type="button" hidden><svg class="i" aria-hidden="true"><use href="#i-prohibited"/></svg>Stop the app</button>
 </dialog>
 <script type="application/json" id="data"><!-- data --></script>
 <script type="module">
@@ -664,6 +666,7 @@ async function findApp() {
   try {
     await ask('GET', '/api/tools');
     $('manage').hidden = false;
+    $('stop').hidden = false;
   } catch {
     // Without the app, the page cannot change the tools
   }
@@ -671,6 +674,16 @@ async function findApp() {
 $('search').oninput = () => { state.words = simple($('search').value).split(/\s+/).filter(Boolean); show(); };
 $('clear').onclick = clearFilters;
 $('clear-empty').onclick = clearFilters;
+$('stop').onclick = async () => {
+  try {
+    await ask('POST', '/api/stop');
+    $('stop').hidden = true;
+    $('add').hidden = true;
+    working('The app is stopped: you can close this tab. Open Release Tracker again to start it.', 'good');
+  } catch (error) {
+    working(error.message, 'bad');
+  }
+};
 $('more').onclick = () => { state.shown += STEP; show(true); };
 show();
 

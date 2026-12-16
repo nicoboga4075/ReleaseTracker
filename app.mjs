@@ -93,8 +93,15 @@ async function removeTool(res, tools, word) {
   return send(res, 200, { name: removed.name });
 }
 
+// Started without a window (the shortcut of the Desktop), the app stops from the page
+function stop(res) {
+  send(res, 200, { stopped: true });
+  setTimeout(() => process.exit(0), 200);
+}
+
 function change(req, res, tools) {
   if (req.method === 'POST' && req.url === '/api/tools') return addTool(req, res, tools);
+  if (req.method === 'POST' && req.url === '/api/stop') return stop(res);
   const match = req.method === 'DELETE' && /^\/api\/tools\/([a-z0-9-]+)$/.exec(req.url);
   if (match) return removeTool(res, tools, match[1]);
   return send(res, 404, { error: 'Unknown request.' });
@@ -128,16 +135,26 @@ async function file(req, res) {
   }
 }
 
-createServer((req, res) => {
+function openPage() {
+  if (!process.argv.includes('--open')) return;
+  const url = `http://127.0.0.1:${PORT}/`;
+  const [command, args] = { win32: ['cmd', ['/c', 'start', '', url]], darwin: ['open', [url]] }[process.platform] ?? ['xdg-open', [url]];
+  execFile(command, args, () => {});
+}
+
+const server = createServer((req, res) => {
   (req.url.startsWith('/api/') ? api(req, res) : file(req, res)).catch((error) => {
     console.error(error);
-    if (!res.headersSent) send(res, 500, { error: 'Something went wrong: see the window where the app runs.' });
+    if (!res.headersSent) send(res, 500, { error: 'Something went wrong: start the app again and try once more.' });
   });
-}).listen(PORT, '127.0.0.1', () => {
-  console.log(`Release Tracker: http://127.0.0.1:${PORT}  (Ctrl+C or close this window to stop)`);
-  if (process.argv.includes('--open')) {
-    const url = `http://127.0.0.1:${PORT}/`;
-    const [command, args] = { win32: ['cmd', ['/c', 'start', '', url]], darwin: ['open', [url]] }[process.platform] ?? ['xdg-open', [url]];
-    execFile(command, args, () => {});
-  }
+});
+server.on('error', (error) => {
+  if (error.code !== 'EADDRINUSE') throw error;
+  // The app already runs: its page opens again
+  console.log(`Release Tracker already runs: http://127.0.0.1:${PORT}`);
+  openPage();
+});
+server.listen(PORT, '127.0.0.1', () => {
+  console.log(`Release Tracker: http://127.0.0.1:${PORT}  (Ctrl+C, close this window or Stop the app in the page to stop)`);
+  openPage();
 });

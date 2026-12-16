@@ -21,7 +21,15 @@ These changes stay in this browser only: to change tools.json itself, use the ap
 
 Double-click `Release Tracker.cmd` (or run `node app.mjs --open`). The page opens in the browser, at http://127.0.0.1:4321, on this computer only.
 The gear next to **Tools** adds or removes a tool: give its name, its GitHub repository and/or the address of its feed. The page is rebuilt at once.
-Close the black window to stop the app.
+Close the black window, or click **Stop the app** under the gear, to stop the app. Started again while it runs, it only opens the page.
+
+To start it without the black window, as a shortcut on the Desktop can do, run it hidden:
+
+```
+powershell -NoProfile -WindowStyle Hidden -Command "Start-Process node -ArgumentList 'app.mjs','--open' -WorkingDirectory '<folder of Release Tracker>' -WindowStyle Hidden"
+```
+
+Then **Stop the app** under the gear stops it. `assets/release-tracker.ico` is the icon for such a shortcut.
 
 ## Add or remove a tool from the command line
 
