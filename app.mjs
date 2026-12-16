@@ -104,13 +104,10 @@ async function removeTool(res, tools, word) {
 }
 
 // Started without a window (the shortcut of the Desktop), the app stops from the page
-// It answers a little longer, so that the page can reload and show that the app is stopped
-let stopping = false;
-const STOP_DELAY = 2000;
+// Once it has answered, the app stops at once and its port closes
 function stop(res) {
-  stopping = true;
+  res.on('finish', () => process.exit(0));
   send(res, 200, { stopped: true });
-  setTimeout(() => process.exit(0), STOP_DELAY);
 }
 
 function change(req, res, tools) {
@@ -130,7 +127,7 @@ async function events(req, res) {
   res.write('retry: 1000\n\n');
   pages.add(res);
   req.on('close', () => pages.delete(res));
-  tell(res, stopping ? { stopping } : { built: await builtAt() });
+  tell(res, { built: await builtAt() });
 }
 
 // Started again while it runs: the pages open reload, instead of a new tab
