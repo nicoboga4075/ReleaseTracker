@@ -20,6 +20,8 @@ Double-click `Release Tracker.cmd`. The app starts without a window, and the pag
 `node app.mjs --open` starts it in a terminal instead.
 The gear next to **Tools** adds or removes a tool: give its name, its GitHub repository and/or the address of its feed. **Find on GitHub** and **Find on Feedly** look for them from the name of the tool: click one of the answers to fill the field. The page is rebuilt at once.
 **Stop the app**, under the gear, stops the app and closes its port. Started again while it runs, it only reloads the page.
+**News** lists the release notes and articles, day by day. **Coming soon** keeps the articles of TestingCatalog and NewsIA about what a company prepares or tests. Each article names its site (testingcatalog.com, newsia.fr), and the footer credits Feedly, TestingCatalog and NewsIA.
+**Models and versions** shows the newest model or version of each tool, as its release notes give it: the other recent models, the other lines still maintained (Python 3.14, .NET 10, Node.js 24) and the next preview. The list of tools shows it too.
 The page reloads by itself when it is built again (a tool added elsewhere, `node build.mjs`) and when the app starts again.
 
 A shortcut on the Desktop can start `Release Tracker.cmd`, with `assets/release-tracker.ico` as its icon.
@@ -40,3 +42,9 @@ node tools.mjs help
 Then run `node build.mjs` again.
 
 The tools with their own reader (the Claude changelog, the ChatGPT and Gemini release notes, the .NET and Python releases) are set in `tools.json` by hand.
+
+A source of `tools.json` can also be:
+
+- `"type": "rss"`, with `"feed"`: a feed read directly, for a site that Feedly does not know (NewsIA).
+- `"match"`: a regular expression; only the entries whose title matches it are kept, for a site about several tools (TestingCatalog, NewsIA).
+- `"upcoming": true`: its articles about what is prepared or tested go to **Coming soon**.

@@ -22,6 +22,22 @@
         "name": "Feedly (Anthropic News, not official: anthropic.com has no feed)",
         "url": "https://www.anthropic.com/news",
         "feed": "https://raw.githubusercontent.com/Olshansk/rss-feeds/main/feeds/feed_anthropic_news.xml"
+      },
+      {
+        "type": "feedly",
+        "name": "TestingCatalog (what is coming, via Feedly)",
+        "url": "https://www.testingcatalog.com",
+        "feed": "https://www.testingcatalog.com/rss/",
+        "match": "\\b(Claude|Anthropic)\\b",
+        "upcoming": true
+      },
+      {
+        "type": "rss",
+        "name": "NewsIA (in French)",
+        "url": "https://newsia.fr",
+        "feed": "https://newsia.fr/rss.xml",
+        "match": "\\b(Claude|Anthropic)\\b",
+        "upcoming": true
       }
     ]
   },
@@ -41,6 +57,22 @@
         "name": "Feedly (OpenAI News)",
         "url": "https://openai.com/news",
         "feed": "https://openai.com/news/rss.xml"
+      },
+      {
+        "type": "feedly",
+        "name": "TestingCatalog (what is coming, via Feedly)",
+        "url": "https://www.testingcatalog.com",
+        "feed": "https://www.testingcatalog.com/rss/",
+        "match": "\\b(ChatGPT|OpenAI|GPT|Codex|Sora)\\b",
+        "upcoming": true
+      },
+      {
+        "type": "rss",
+        "name": "NewsIA (in French)",
+        "url": "https://newsia.fr",
+        "feed": "https://newsia.fr/rss.xml",
+        "match": "\\b(ChatGPT|OpenAI|GPT|Codex|Sora)\\b",
+        "upcoming": true
       }
     ]
   },
@@ -60,6 +92,22 @@
         "name": "Feedly (the Gemini blog of Google)",
         "url": "https://blog.google/products/gemini/",
         "feed": "https://blog.google/products/gemini/rss/"
+      },
+      {
+        "type": "feedly",
+        "name": "TestingCatalog (what is coming, via Feedly)",
+        "url": "https://www.testingcatalog.com",
+        "feed": "https://www.testingcatalog.com/rss/",
+        "match": "\\bGemini\\b",
+        "upcoming": true
+      },
+      {
+        "type": "rss",
+        "name": "NewsIA (in French)",
+        "url": "https://newsia.fr",
+        "feed": "https://newsia.fr/rss.xml",
+        "match": "\\bGemini\\b",
+        "upcoming": true
       }
     ]
   },

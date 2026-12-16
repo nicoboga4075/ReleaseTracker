@@ -83,7 +83,7 @@ async function addTool(req, res, tools) {
   await saveTools([...tools, tool]);
   await build([tool.id]);
   const data = JSON.parse(await readFile(join(DIST, 'data.json'), 'utf8'));
-  const found = data.entries.filter((e) => e.tool === tool.id).length;
+  const found = data.entries.filter((e) => e.tool === tool.id || e.also?.includes(tool.id)).length;
   if (!found) {
     // Nothing could be read: the tool is not kept
     await saveTools(tools);

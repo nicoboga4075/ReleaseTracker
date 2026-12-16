@@ -15,7 +15,7 @@
 @font-face { font-family: Poppins; font-weight: 600; src: url(fonts/Poppins-SemiBold.ttf); font-display: swap; }
 @font-face { font-family: Poppins; font-weight: 700; src: url(fonts/Poppins-Bold.ttf); font-display: swap; }
 /* The colors of the Open WebUI app */
-:root { --deep: #151A27; --page: #232A3B; --side: #1C2231; --card: #2E374D; --button: #39435C; --hover: #47526D; --line: #56627F; --text: #FFFFFF; --muted: #B9C3DA; --pop: #FFFFFF; --signal: #8FB4FF; --good: #5FE39A; --warn: #F2C38B; --bad: #FFB4A8; --sky: #8FB4FF; --article: #D2B8F2; --update: #EBD592; }
+:root { --deep: #151A27; --page: #232A3B; --side: #1C2231; --card: #2E374D; --button: #39435C; --hover: #47526D; --line: #56627F; --text: #FFFFFF; --muted: #B9C3DA; --pop: #FFFFFF; --signal: #8FB4FF; --good: #5FE39A; --warn: #F2C38B; --bad: #FFB4A8; --sky: #8FB4FF; --article: #D2B8F2; --update: #EBD592; --soon: #F5B8E0; }
 /* tool colors */
 * { box-sizing: border-box; }
 html { background: var(--page); }
@@ -58,7 +58,7 @@ img.web { border-radius: 6px; object-fit: cover; }
 .pick strong { font-weight: 500; }
 .pick small { grid-column: 2 / -1; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pick .n { font-size: 12px; color: var(--muted); }
-.model { color: var(--sky); } .update { color: var(--update); } .article { color: var(--article); } .beta { color: var(--warn); } .security { color: var(--good); } .retired { color: var(--bad); }
+.model { color: var(--sky); } .update { color: var(--update); } .article { color: var(--article); } .beta { color: var(--warn); } .security { color: var(--good); } .retired { color: var(--bad); } .upcoming { color: var(--soon); }
 .pick.type strong { color: var(--text); }
 
 /* The window to add or remove a tool: only when the page is opened through the app (node app.mjs) */
@@ -104,6 +104,26 @@ dialog::backdrop { background: rgb(10 13 20 / 70%); }
 dialog[aria-busy=true] button, dialog[aria-busy=true] input { pointer-events: none; opacity: .5; }
 
 main { min-width: 0; padding: 16px 24px 40px 28px; }
+/* News or Models: two pages of the same data */
+.views { display: flex; gap: 4px; margin-bottom: 16px; border-bottom: 1px solid var(--button); }
+.views a { display: inline-flex; align-items: center; gap: 8px; padding: 10px 14px; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--muted); font-weight: 500; text-decoration: none; }
+.views a:hover { color: var(--text); }
+.views a[aria-current=page] { color: var(--text); border-bottom-color: var(--pop); }
+/* Models: one card per tool, with its newest model or version */
+#models-view > p { color: var(--muted); max-width: 70ch; }
+#cards { list-style: none; margin: 18px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 16px; }
+#cards li { padding: 18px 20px 20px 24px; background: var(--card); border-radius: 8px; box-shadow: inset 4px 0 var(--tool); }
+.who { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 500; }
+.who > :first-child { width: 28px; height: 28px; }
+#cards h3 { margin-top: 14px; font-size: 30px; line-height: 1.15; font-weight: 600; overflow-wrap: anywhere; }
+#cards h3 a { text-decoration: none; }
+#cards h3 a:hover { text-decoration: underline; }
+.when { margin-top: 4px; font-size: 13px; color: var(--muted); }
+#cards dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; align-items: baseline; margin: 16px 0 0; font-size: 13px; }
+#cards dt { color: var(--muted); }
+#cards dd { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+.chip { padding: 2px 10px; border-radius: 4px; background: var(--button); font-weight: 500; text-decoration: none; white-space: nowrap; }
+.chip:hover { background: var(--hover); }
 .tools { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .search { flex: 1 1 260px; display: flex; align-items: center; gap: 10px; height: 42px; padding: 0 14px; background: var(--side); border: 1.5px solid var(--line); border-radius: 4px; }
 .search:focus-within { border-color: var(--signal); }
@@ -133,6 +153,8 @@ a { color: inherit; }
 .day li + li { border-top: 1px solid var(--button); }
 .day li:hover { background: var(--button); }
 .day img { width: 28px; height: 28px; grid-row: 1 / span 2; align-self: center; }
+/* A piece of news about several tools shows the logo of each, one under the other */
+.day .logos { grid-row: 1 / span 2; align-self: center; display: grid; gap: 6px; } .day .logos > * { grid-row: auto; margin: 0; }
 .day .thumb { grid-column: 3; grid-row: 1 / span 2; width: 160px; height: 90px; margin: 0 0 0 14px; object-fit: cover; border-radius: 10px; background: var(--button); }
 .day h3 { grid-column: 2; margin-left: 14px; font-size: 15px; font-weight: 500; overflow-wrap: anywhere; align-self: end; }
 .day li:not(:has(p)) h3 { grid-row: 1 / span 2; align-self: center; }
@@ -145,7 +167,8 @@ a { color: inherit; }
 .tag { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; grid-column: 4; grid-row: 1 / span 2; align-self: center; margin-left: 28px; width: 150px; }
 /* The same width for every category, so that the pictures line up */
 .tag svg { width: 16px; height: 16px; }
-.tag small { display: block; font-size: 12px; color: var(--muted); }
+.tag small { display: block; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.tag > span { min-width: 0; }
 /* News without a picture show the rocket of Release Tracker */
 .day .thumb.default { display: grid; place-items: center; background: #FFFFFF; }
 .day .thumb.default svg { width: 40px; height: 40px; fill: var(--deep); }
@@ -175,7 +198,7 @@ footer svg.i { width: 16px; height: 16px; }
   .day { grid-template-columns: minmax(0, 1fr); gap: 8px; } .day h2 { position: static; } .day h2 small { display: inline; margin-left: 8px; }
   .day li { grid-template-columns: 28px minmax(0, 1fr); gap: 2px 14px; padding: 13px 14px; }
   .day h3, .day p, .tag, .day .thumb { margin-left: 0; } .day h3 { grid-column: 2; }
-  .day img, .day .initial { grid-row: 1; align-self: start; margin-top: 1px; }
+  .day img, .day .initial, .day .logos { grid-row: 1; align-self: start; margin-top: 1px; }
   .tag { grid-column: 2; grid-row: 3; align-self: start; } .day p { grid-column: 2; align-self: start; }
   .day img.thumb { grid-column: 2; grid-row: 4; width: 100%; height: auto; aspect-ratio: 16 / 9; margin-top: 8px; }
 }
@@ -192,22 +215,32 @@ footer svg.i { width: 16px; height: 16px; }
 <aside aria-label="Filters">
   <h2><svg class="i" aria-hidden="true"><use href="#i-apps"/></svg>Tools<button id="manage" class="icon-button" type="button" hidden title="Add or remove a tool" aria-label="Add or remove a tool"><svg class="i" aria-hidden="true"><use href="#i-settings"/></svg></button></h2>
   <div id="tools" class="group"></div>
-  <h2><svg class="i" aria-hidden="true"><use href="#i-filter"/></svg>Kind of news</h2>
+  <h2 id="types-title"><svg class="i" aria-hidden="true"><use href="#i-filter"/></svg>Kind of news</h2>
   <div id="types" class="group"></div>
 </aside>
 <main>
+  <nav class="views" aria-label="Pages">
+    <a href="#news"><svg class="i" aria-hidden="true"><use href="#i-news"/></svg>News</a>
+    <a href="#models"><svg class="i" aria-hidden="true"><use href="#i-bot"/></svg>Models and versions</a>
+  </nav>
+  <div id="failed"></div>
+  <section id="models-view" aria-label="Models and versions" hidden>
+    <p>The newest model or version of each tool, as its own release notes give it. Click one to read its notes.</p>
+    <ul id="cards"></ul>
+  </section>
+  <div id="news-view">
   <div class="tools">
     <label class="search"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><input id="search" type="search" placeholder="Search the news" aria-label="Search the release notes"></label>
     <fieldset class="period" aria-label="Period"><svg class="i" aria-hidden="true"><use href="#i-calendar_ltr"/></svg><span id="periods" style="display:contents"></span></fieldset>
     <button id="clear" class="button" type="button"><svg class="i" aria-hidden="true"><use href="#i-arrow_reset"/></svg>Clear filters</button>
   </div>
-  <div id="failed"></div>
   <noscript><p class="note">This page needs JavaScript to show the list.</p></noscript>
   <div id="list"></div>
   <div id="empty" hidden><p>No release matches these filters.</p><button id="clear-empty" class="button" type="button"><svg class="i" aria-hidden="true"><use href="#i-arrow_reset"/></svg>Clear filters</button></div>
   <button id="more" class="button" type="button">Show more</button>
+  </div>
 </main>
-<footer><span><svg class="i" aria-hidden="true"><use href="#i-checkmark"/></svg><span id="updated"></span></span><output id="count"></output><span>Pictures and articles via <a href="https://feedly.com">Feedly</a></span></footer>
+<footer><span><svg class="i" aria-hidden="true"><use href="#i-checkmark"/></svg><span id="updated"></span></span><output id="count"></output><span>Pictures and articles via <a href="https://feedly.com">Feedly</a>, <a href="https://www.testingcatalog.com">TestingCatalog</a> and <a href="https://newsia.fr">NewsIA</a></span></footer>
 <dialog id="manager" aria-labelledby="manager-title">
   <div class="dialog-head"><h2 id="manager-title">Your tools</h2><button class="icon-button" type="button" id="close" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-dismiss"/></svg></button></div>
   <ul id="followed"></ul>
@@ -239,7 +272,10 @@ const entries = [...data.entries];
 const TYPES = [
   ['model', 'AI models', 'bot'], ['update', 'New and improved', 'sparkle'], ['beta', 'Beta or preview', 'beaker'],
   ['security', 'Security fixes', 'shield_checkmark'], ['retired', 'Retired', 'prohibited'], ['article', 'Articles', 'news'],
+  ['upcoming', 'Coming soon', 'calendar_ltr'],
 ];
+// What each kind of news holds, shown when the pointer rests on it
+const HINTS = { upcoming: 'The articles of TestingCatalog and NewsIA about what the companies prepare or test' };
 const PERIODS = [[30, '30 days'], [91, '3 months'], [183, '6 months'], [365, '1 year'], [0, 'All']];
 const START = 183;
 // Clear filters shows all the news, of every period
@@ -276,7 +312,9 @@ const byId = Object.fromEntries(tools.map((t) => [t.id, t]));
 const typeById = Object.fromEntries(TYPES.map((t) => [t[0], t]));
 const format = (date, options) => new Date(date).toLocaleDateString('en-GB', { timeZone: 'UTC', ...options });
 const simple = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replaceAll('\u2011', '-');
-for (const e of entries) e.words = simple(`${byId[e.tool].name} ${e.title} ${e.summary}`);
+// The tools of a piece of news: its own, and the others that the same page is about
+const toolsOf = (e) => [e.tool, ...(e.also ?? [])];
+for (const e of entries) e.words = simple(`${toolsOf(e).map((id) => byId[id].name).join(' ')} ${e.title} ${e.summary}`);
 
 function picker(group, id, ...children) {
   const n = el('span', { className: 'n' });
@@ -291,11 +329,20 @@ function picker(group, id, ...children) {
 }
 const pickers = [
   ...tools.map((t) => {
+    // Its newest model or version, or else its latest piece of news
     const last = entries.find((e) => e.tool === t.id);
-    const latest = last ? `${format(last.date, { day: 'numeric', month: 'short' })}: ${last.title}` : 'Not available';
-    return picker('tool', t.id, logo(t), el('strong', { textContent: t.name }), el('small', { textContent: latest, title: latest }));
+    const version = t.versions?.latest;
+    let latest = 'Not available';
+    if (version) latest = version.name;
+    else if (last) latest = `${format(last.date, { day: 'numeric', month: 'short' })}: ${last.title}`;
+    const title = version ? `${version.name}, out on ${format(version.date, { day: 'numeric', month: 'short', year: 'numeric' })}` : latest;
+    return picker('tool', t.id, logo(t), el('strong', { textContent: t.name }), el('small', { textContent: latest, title }));
   }),
-  ...TYPES.map(([id, name, glyph]) => picker('type', id, icon(glyph), el('strong', { textContent: name }))),
+  ...TYPES.map(([id, name, glyph]) => {
+    const p = picker('type', id, icon(glyph), el('strong', { textContent: name }));
+    if (HINTS[id]) p.button.title = HINTS[id];
+    return p;
+  }),
 ];
 pickers.forEach((p) => $(p.group === 'tool' ? 'tools' : 'types').append(p.button));
 
@@ -313,7 +360,7 @@ for (const t of tools) {
 $('updated').textContent = `Updated on ${format(updated, { day: 'numeric', month: 'long', year: 'numeric' })}`;
 
 function matches(e, except) {
-  return (except === 'tool' || !state.tool.size || state.tool.has(e.tool))
+  return (except === 'tool' || !state.tool.size || toolsOf(e).some((id) => state.tool.has(id)))
     && (except === 'type' || !state.type.size || state.type.has(e.type))
     && (!state.days || Date.parse(e.date) > Date.parse(updated) - state.days * DAY)
     && state.words.every((w) => e.words.includes(w));
@@ -356,7 +403,8 @@ function show(keep) {
   const found = entries.filter((e) => matches(e));
   for (const p of pickers) {
     p.button.setAttribute('aria-pressed', state[p.group].has(p.id));
-    p.n.textContent = entries.filter((e) => e[p.group] === p.id && matches(e, p.group)).length;
+    const mine = (e) => (p.group === 'tool' ? toolsOf(e).includes(p.id) : e.type === p.id);
+    p.n.textContent = entries.filter((e) => mine(e) && matches(e, p.group)).length;
   }
   const days = new Map();
   for (const e of found.slice(0, state.shown)) {
@@ -367,11 +415,18 @@ function show(keep) {
     el('h2', {}, format(date, { day: 'numeric', month: 'short', ...(date.slice(0, 4) !== updated.slice(0, 4) && { year: 'numeric' }) }), el('small', { textContent: format(date, { weekday: 'long' }) })),
     el('ul', {}, ...list.map((e) => {
       const [id, name, glyph] = typeById[e.type];
-      const image = logo(byId[e.tool]);
-      if (image.tagName === 'IMG') image.alt = byId[e.tool].name;
-      else image.setAttribute('aria-label', byId[e.tool].name);
-      image.title = byId[e.tool].name;
-      const label = e.read ? el('span', {}, name, el('small', { textContent: `${e.read} min read` })) : name;
+      const images = toolsOf(e).map((id) => {
+        const image = logo(byId[id]);
+        if (image.tagName === 'IMG') image.alt = byId[id].name;
+        else image.setAttribute('aria-label', byId[id].name);
+        image.title = byId[id].name;
+        return image;
+      });
+      const image = images.length > 1 ? el('span', { className: 'logos' }, ...images) : images[0];
+      // An article names its site (testingcatalog.com, newsia.fr) and the minutes it takes to read
+      const site = ['article', 'upcoming'].includes(e.type) ? new URL(e.url).hostname.replace(/^www\./, '') : '';
+      const details = [site && el('small', { textContent: site, title: site }), e.read && el('small', { textContent: `${e.read} min read` })].filter(Boolean);
+      const label = details.length ? el('span', {}, name, ...details) : name;
       const row = el('li', { className: `t-${e.tool}` }, image, el('h3', {}, el('a', { href: e.url, target: '_blank', rel: 'noopener', textContent: e.title })), el('span', { className: `tag ${id}` }, icon(glyph), label));
       row.append(thumb(e.image));
       if (e.summary) row.append(el('p', { textContent: e.summary }));
@@ -383,7 +438,38 @@ function show(keep) {
   $('empty').hidden = found.length > 0;
   // Always shown, so that it does not move the other controls; it only works once a filter is set
   $('clear').disabled = !(state.tool.size || state.type.size || state.words.length || state.days !== ALL);
+  showModels();
 }
+// The Models page: the tools chosen on the left, or all of them
+const outOn = (v) => `Out on ${format(v.date, { day: 'numeric', month: 'short', year: 'numeric' })}`;
+const away = (v, className) => el('a', { href: v.url, target: '_blank', rel: 'noopener', textContent: v.name, title: outOn(v), className });
+function modelCard(t) {
+  const v = t.versions;
+  const card = el('li', { className: `t-${t.id}` }, el('div', { className: 'who' }, logo(t), el('span', { textContent: t.name })));
+  if (!v?.latest) {
+    card.append(el('p', { className: 'when', textContent: 'No model or version found in its news yet.' }));
+    return card;
+  }
+  card.append(el('h3', {}, away(v.latest)), el('p', { className: 'when', textContent: `${v.kind === 'models' ? 'Newest model' : 'Newest version'}. ${outOn(v.latest)}` }));
+  const rows = [];
+  if (v.others.length) rows.push(el('dt', { textContent: v.kind === 'models' ? 'Other models' : 'Also maintained' }), el('dd', {}, ...v.others.map((o) => away(o, 'chip'))));
+  if (v.preview) rows.push(el('dt', { textContent: 'Coming next' }), el('dd', {}, away(v.preview, 'chip')));
+  if (rows.length) card.append(el('dl', {}, ...rows));
+  return card;
+}
+function showModels() {
+  $('cards').replaceChildren(...tools.filter((t) => !state.tool.size || state.tool.has(t.id)).map(modelCard));
+}
+// The page shown comes from the address (#models), so that a reload keeps it
+function showView() {
+  const models = location.hash === '#models';
+  $('models-view').hidden = !models;
+  $('news-view').hidden = models;
+  $('types').hidden = models;
+  $('types-title').hidden = models;
+  for (const a of document.querySelectorAll('.views a')) a.setAttribute('aria-current', String(a.hash === (models ? '#models' : '#news') && 'page'));
+}
+window.addEventListener('hashchange', showView);
 function clearFilters() {
   state.tool.clear();
   state.type.clear();
@@ -421,7 +507,7 @@ async function change(text, request, done) {
 }
 function fillManager() {
   const rows = tools.map((t) => {
-    const count = entries.filter((e) => e.tool === t.id).length;
+    const count = entries.filter((e) => toolsOf(e).includes(t.id)).length;
     const remove = el('button', { type: 'button', className: 'remove' }, icon('delete'), 'Remove');
     remove.onclick = () => {
       if (!remove.classList.contains('sure')) {
@@ -563,6 +649,7 @@ $('stop').onclick = async () => {
 };
 $('more').onclick = () => { state.shown += STEP; show(true); };
 show();
+showView();
 
 if (location.protocol !== 'file:') watchApp();
 </script>

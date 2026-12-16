@@ -188,15 +188,48 @@ async function github(repo) {
   }));
 }
 
+// One field of an RSS item, without its CDATA wrapper
+function field(xml, tag) {
+  const start = xml.indexOf(`<${tag}>`);
+  const end = xml.indexOf(`</${tag}>`, start);
+  if (start < 0 || end < 0) return '';
+  return xml.slice(start + tag.length + 2, end).replace('<![CDATA[', '').replace(']]>', '');
+}
+
+// The articles of an RSS feed read directly, for a site that Feedly does not know
+async function rss(feed) {
+  const xml = await (await get(feed)).text();
+  return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].map(([, item]) => {
+    const image = decode(/<(?:media:content|enclosure)[^>]*url="([^"]+)"/.exec(item)?.[1] ?? '');
+    return {
+      title: text(decode(field(item, 'title'))),
+      url: decode(field(item, 'link')).trim(),
+      date: new Date(field(item, 'pubDate')),
+      summary: shorten(text(decode(field(item, 'description')))),
+      image: isAddress(image) ? image : undefined,
+      type: 'article',
+    };
+  });
+}
+
+// A feed that several tools use is read only once
+const reads = new Map();
+function once(name, read) {
+  if (!reads.has(name)) reads.set(name, read());
+  return reads.get(name);
+}
+
 // The kinds of source a tool of tools.json can use. A feed of articles gives the "article" type;
-// "kind": "release" sorts its entries like release notes.
+// "kind": "release" sorts its entries like release notes. "match" keeps only the entries whose title matches it,
+// for a feed about several tools; "upcoming": true makes its articles about what is prepared or tested "upcoming".
 const READERS = {
   'claude-changelog': () => claude(),
   'chatgpt-release-notes': () => chatgpt(),
   'dotnet-releases': () => dotnet(),
   'python-releases': () => python(),
   'gemini-release-notes': () => gemini(),
-  feedly: (source) => feedly(source.feed, source.kind === 'release' ? undefined : 'article')(),
+  feedly: (source) => once(`feedly ${source.kind} ${source.feed}`, feedly(source.feed, source.kind === 'release' ? undefined : 'article')),
+  rss: (source) => once(`rss ${source.feed}`, () => rss(source.feed)),
   github: (source) => github(source.repo),
 };
 
@@ -215,6 +248,16 @@ function typeOf({ title, summary = '', stage }) {
   if (stage === 'beta' || (/\b(alpha|beta|preview|rc)\b/i.test(title) && !/\bout of\b/i.test(title))) return 'beta';
   return 'update';
 }
+// An article of a news site about what a company prepares or tests, before it is announced
+const UPCOMING = new Set(['prepare', 'prepares', 'preparing', 'prep', 'preps', 'tests', 'testing', 'develop', 'develops', 'developing',
+  'spotted', 'rumor', 'rumors', 'rumour', 'rumours', 'leak', 'leaks', 'prépare', 'bientôt', 'prochain', 'prochains']);
+const UPCOMING_PHRASES = ['to get', 'to release', 'to launch', 'to add', 'is adding', 'working on', 'coming soon'];
+function isUpcoming(title) {
+  const words = title.toLowerCase().split(/[^\p{L}]+/u);
+  const line = ` ${words.join(' ')} `;
+  return words.some((w) => UPCOMING.has(w)) || UPCOMING_PHRASES.some((p) => line.includes(` ${p} `));
+}
+const typeFor = (e, source) => (source.upcoming && e.type === 'article' && isUpcoming(e.title) ? 'upcoming' : e.type ?? typeOf(e));
 
 // The same page found twice (on its site and on Feedly) makes one entry, with the picture of Feedly.
 const key = ({ url, title }) => `${url.split('?')[0].replace(/\/$/, '')} ${title}`.toLowerCase();
@@ -223,8 +266,9 @@ const key = ({ url, title }) => `${url.split('?')[0].replace(/\/$/, '')} ${title
 async function readSource(tool, source, found) {
   const read = READERS[source.type];
   if (!read) throw new Error(`unknown type of source "${source.type}" in tools.json`);
-  const list = (await read(source)).filter((e) => e.title && e.url.startsWith('https://') && e.date <= now);
-  if (!list.length) throw new Error('no entry found, the format of the source may have changed');
+  const all = (await read(source)).filter((e) => e.title && e.url.startsWith('https://') && e.date <= now);
+  if (!all.length) throw new Error('no entry found, the format of the source may have changed');
+  const list = source.match ? all.filter((e) => new RegExp(source.match, 'i').test(e.title)) : all;
   for (const e of list) {
     const known = found.get(key(e));
     if (known) {
@@ -233,7 +277,7 @@ async function readSource(tool, source, found) {
       continue;
     }
     found.set(key(e), {
-      tool: tool.id, type: e.type ?? typeOf(e), title: e.title, url: e.url,
+      tool: tool.id, type: typeFor(e, source), title: e.title, url: e.url,
       date: e.date.toISOString().slice(0, 10), summary: e.summary, image: e.image, read: e.read,
     });
   }
@@ -249,7 +293,10 @@ function logoOf(logo, logoUrl) {
 
 const results = await Promise.all(TOOLS.map(async ({ sources, logo, logoUrl, ...tool }) => {
   const kept = only && !only.includes(tool.id) && last.tools.find((t) => t.id === tool.id);
-  if (kept) return { tool: { ...kept, name: tool.name, color: tool.color }, entries: last.entries.filter((e) => e.tool === tool.id) };
+  if (kept) {
+    const own = last.entries.filter((e) => e.tool === tool.id || e.also?.includes(tool.id)).map((e) => ({ ...e, tool: tool.id, also: undefined }));
+    return { tool: { ...kept, name: tool.name, color: tool.color }, entries: own };
+  }
   const found = new Map();
   const failed = [];
   for (const source of sources) {
@@ -296,15 +343,131 @@ async function pageReadingTime(url) {
 }
 // Each page is read once: its time is kept from the last build; a page that could not be read is tried again
 const knownTimes = new Map(lastBuild.entries.filter((e) => e.read > 0).map((e) => [e.url, e.read]));
-const toTime = results.flatMap((r) => r.entries).filter((e) => e.type === 'article' && e.read === undefined);
+const toTime = results.flatMap((r) => r.entries).filter((e) => ['article', 'upcoming'].includes(e.type) && e.read === undefined);
 for (let i = 0; i < toTime.length; i += 6) {
   await Promise.all(toTime.slice(i, i + 6).map(async (e) => {
     e.read = knownTimes.get(e.url) ?? await pageReadingTime(e.url);
   }));
 }
 
-const entries = results.flatMap((r) => r.entries).sort((a, b) => b.date.localeCompare(a.date));
-const tools = results.map((r) => r.tool);
+// One page found for several tools (a news site about all of them) makes one entry, which also names the
+// other tools; the same title twice on the same day for one tool keeps one entry
+function merge(list) {
+  const byUrl = new Map();
+  const byTitle = new Map();
+  const kept = [];
+  for (const e of list) {
+    const url = e.url.split('?')[0].replace(/\/$/, '');
+    const same = byUrl.get(url);
+    if (same && same.tool !== e.tool) {
+      same.also ??= [];
+      if (!same.also.includes(e.tool)) same.also.push(e.tool);
+      continue;
+    }
+    const title = `${e.tool} ${e.date} ${e.title.toLowerCase()}`;
+    const twin = byTitle.get(title);
+    if (twin) {
+      twin.image ??= e.image;
+      twin.read ||= e.read;
+      continue;
+    }
+    if (!same) byUrl.set(url, e);
+    byTitle.set(title, e);
+    kept.push(e);
+  }
+  return kept;
+}
+const entries = merge(results.flatMap((r) => r.entries).sort((a, b) => b.date.localeCompare(a.date)));
+
+// The models of an AI tool, each at the date of its first piece of news, the newest first; a model
+// named again later (Haiku 4.5 after Haiku 5.5) is left out when its family has a newer number
+const WORD = String.raw`(?: (?!(?:A|An|And|Are|At|Can|Comes|For|Gets|Has|In|Is|Now|Of|On|The|To|Will|With)\b)[A-Z][a-z]+)?`;
+const MODEL_NAME = new RegExp(String.raw`\b((?:Opus|Sonnet|Haiku|Fable|Mythos) \d+(?:\.\d+)?|GPT-\d+(?:\.\d+)?${WORD}${WORD}|Gemini \d+(?:\.\d+)?${WORD}${WORD})`, 'g');
+const numberOf = (name) => (/\d+(?:\.\d+)?/.exec(name)?.[0] ?? '0').split('.').map(Number);
+const familyOf = (name) => name.replaceAll(/\d+(?:\.\d+)?/g, '#');
+const above = (a, b) => a[0] - b[0] || (a[1] ?? 0) - (b[1] ?? 0);
+function modelsOf(list) {
+  const first = new Map();
+  for (const e of [...list].reverse()) {
+    for (const [name] of e.title.matchAll(MODEL_NAME)) {
+      if (!first.has(name)) first.set(name, { name, date: e.date, url: e.url });
+    }
+  }
+  const models = [...first.values()];
+  const outdated = (m) => models.some((o) => familyOf(o.name) === familyOf(m.name) && above(numberOf(o.name), numberOf(m.name)) > 0);
+  return models.filter((m) => !outdated(m)).sort((a, b) => b.date.localeCompare(a.date));
+}
+
+// The versions of a tool from its releases: the newest stable one, the newest of the other lines
+// released in the last 3 months, and a preview newer than the stable one
+// The first number with a dot in a title (3.15.3, 11.0.1), at most three parts, read character by character
+const isDigit = (c) => c >= '0' && c <= '9';
+const digitsEnd = (text, i) => {
+  let j = i;
+  while (isDigit(text[j] ?? '')) j += 1;
+  return j;
+};
+function versionAt(title, i) {
+  const parts = [];
+  let end = i;
+  for (;;) {
+    const next = digitsEnd(title, end);
+    parts.push(title.slice(end, next));
+    if (parts.length === 3 || title[next] !== '.' || !isDigit(title[next + 1] ?? '')) break;
+    end = next + 1;
+  }
+  return parts.length > 1 ? { index: i, text: parts.join('.'), parts: [...parts, 0].slice(0, 3).map(Number) } : null;
+}
+function versionIn(title) {
+  for (let i = 0; i < title.length; i += 1) {
+    const found = isDigit(title[i]) && !isDigit(title[i - 1] ?? '') && versionAt(title, i);
+    if (found) return found;
+  }
+  return null;
+}
+const PREVIEW = /^[-.]?(alpha|beta|preview|rc|a|b)/i;
+const LINE_DAYS = 91;
+const newer = (a, b) => a.parts[0] - b.parts[0] || a.parts[1] - b.parts[1] || a.parts[2] - b.parts[2] || a.date.localeCompare(b.date);
+function release(e) {
+  const m = versionIn(e.title);
+  if (!m) return null;
+  // What follows the number up to a space: a3, -preview.7, -alpha.0.3.0
+  let tail = e.title.slice(m.index + m.text.length).split(/[\s,)']/)[0];
+  while (tail.endsWith('.') || tail.endsWith(':')) tail = tail.slice(0, -1);
+  const pre = PREVIEW.test(tail);
+  const lts = e.title.includes('(LTS)') ? ' LTS' : '';
+  return {
+    name: m.text + (pre ? tail : '') + lts, date: e.date, url: e.url, pre: pre || e.type === 'beta',
+    parts: m.parts, prefix: e.title.slice(0, m.index).replaceAll(/\d+/g, '#'),
+  };
+}
+function releasesOf(list) {
+  const all = list.map(release).filter(Boolean);
+  const counts = new Map();
+  for (const r of all) counts.set(r.prefix, (counts.get(r.prefix) ?? 0) + 1);
+  const prefix = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const mine = all.filter((r) => r.prefix === prefix).sort((a, b) => newer(b, a));
+  const stable = mine.filter((r) => !r.pre);
+  const latest = stable[0];
+  if (!latest) return null;
+  const since = new Date(now - LINE_DAYS * 864e5).toISOString().slice(0, 10);
+  // Lines by major version (.NET 10, Node.js 24), or by minor one when they share it (Python 3.14)
+  const oneMajor = new Set(stable.filter((r) => r.date >= since).map((r) => r.parts[0])).size === 1;
+  const line = (r) => (oneMajor ? `${r.parts[0]}.${r.parts[1]}` : `${r.parts[0]}`);
+  const lines = new Map();
+  for (const r of stable) if (!lines.has(line(r))) lines.set(line(r), r);
+  const others = [...lines.values()].filter((r) => r !== latest && r.date >= since).slice(0, 3);
+  const preview = mine.find((r) => r.pre && newer(r, latest) > 0);
+  const show = (r) => r && { name: r.name, date: r.date, url: r.url };
+  return { kind: 'releases', latest: show(latest), others: others.map(show), preview: show(preview) };
+}
+function versionsOf(id) {
+  const own = entries.filter((e) => e.tool === id);
+  const models = modelsOf(own.filter((e) => e.type === 'model'));
+  if (models.length) return { kind: 'models', latest: models[0], others: models.slice(1, 4) };
+  return releasesOf(own.filter((e) => ['update', 'security', 'beta'].includes(e.type)));
+}
+const tools = results.map((r) => ({ ...r.tool, versions: versionsOf(r.tool.id) }));
 
 const icons = new URL('./assets/icons/', import.meta.url);
 const symbols = await Promise.all((await readdir(icons)).filter((f) => f.endsWith('.svg')).map(async (file) => {
@@ -321,7 +484,7 @@ const page = (await readFile(new URL('./page.html', import.meta.url), 'utf8'))
 
 const names = Object.fromEntries(tools.map((t) => [t.id, t.name]));
 function feedEntry(e) {
-  const label = `${names[e.tool]}: ${e.title}`;
+  const label = `${[e.tool, ...(e.also ?? [])].map((id) => names[id]).join(', ')}: ${e.title}`;
   const title = escape(label);
   return `<entry><id>urn:release-tracker:${e.tool}:${e.date}:${encodeURIComponent(e.title)}</id><title>${title}</title><link href="${escape(e.url)}"/><updated>${e.date}T00:00:00Z</updated><summary>${escape(e.summary)}</summary></entry>`;
 }
