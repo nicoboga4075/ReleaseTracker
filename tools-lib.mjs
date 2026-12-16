@@ -9,6 +9,29 @@ export const readTools = async () => JSON.parse(await readFile(FILE, 'utf8'));
 export const saveTools = (tools) => writeFile(FILE, `${JSON.stringify(tools, null, 2)}\n`);
 export const findTool = (tools, word) => tools.findIndex((t) => t.id === slug(word) || t.name.toLowerCase() === word.trim().toLowerCase());
 
+// A name without case, accents, spaces or signs: Node.js, NodeJS and node js are the same tool
+const compact = (name) => slug(name).replaceAll('-', '');
+// A feed or a repository without what does not change it: https or http, www, the case, the last slash
+function sameAddress(source) {
+  if (source.type === 'github') return `github ${source.repo.toLowerCase()}`;
+  if (!source.feed) return null;
+  const url = new URL(source.feed);
+  return `feed ${url.host.toLowerCase().replace(/^www\./, '')}${url.pathname.replace(/\/$/, '')}${url.search}`;
+}
+
+// The tool that already has this name, or one of these sources; throws a sentence for the user
+function checkTwice(tools, tool) {
+  const named = tools.find((t) => compact(t.name) === compact(tool.name) || compact(t.id) === compact(tool.name));
+  if (named) throw new Error(`${named.name} is already followed: remove it first to add it again.`);
+  for (const source of tool.sources) {
+    const address = sameAddress(source);
+    const users = tools.filter((t) => t.sources.some((s) => sameAddress(s) === address)).map((t) => t.name);
+    const what = source.type === 'github' ? source.repo : source.feed;
+    const by = users.length > 1 ? `${users.slice(0, -1).join(', ')} and ${users.at(-1)}` : users[0];
+    if (users.length) throw new Error(`${what} is already followed, by ${by}.`);
+  }
+}
+
 // The source of a feed, read through Feedly
 function feedSource(feed) {
   let url;
@@ -32,12 +55,14 @@ export function makeTool(tools, { name = '', feeds = [], repos = [], color }) {
   name = name.trim();
   if (!slug(name)) throw new Error('Give the name of the tool, with at least one letter or digit.');
   if (name.length > 40) throw new Error('Give a shorter name: 40 characters at most.');
-  if (findTool(tools, name) >= 0) throw new Error(`${name} is already followed.`);
   const id = /^[a-z]/.test(slug(name)) ? slug(name) : `t-${slug(name)}`;
   const tool = { id, name, color: COLORS[tools.length % COLORS.length], sources: [] };
   for (const feed of feeds.map((f) => f.trim()).filter(Boolean)) tool.sources.push(feedSource(feed));
   for (const repo of repos.map((r) => r.trim().replace(/^https:\/\/github\.com\//, '').replace(/\/$/, '')).filter(Boolean)) tool.sources.push(githubSource(repo));
+  // The same feed or repository given twice counts once
+  tool.sources = tool.sources.filter((s, i) => tool.sources.findIndex((o) => sameAddress(o) === sameAddress(s)) === i);
   if (!tool.sources.length) throw new Error('Give at least one source: a GitHub repository or the address of a feed.');
+  checkTwice(tools, tool);
   // The picture of the GitHub account (nodejs for nodejs/node) is most often the logo of the tool
   const repo = tool.sources.find((s) => s.type === 'github')?.repo;
   if (repo) tool.logoUrl = `https://github.com/${repo.split('/')[0]}.png?size=64`;
