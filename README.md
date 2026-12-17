@@ -26,6 +26,7 @@ The gear next to **Tools** adds or removes a tool: give its name, its GitHub rep
 **Models, agents and versions** shows the newest model or version of each tool, as its release notes give it: the other recent models, the other lines still maintained (Python 3.14, .NET 10, Node.js 24) and the next preview. For another tool, they are the names with a number that its news announces ("Introducing Kling 4.5 Preview"), which can be the models of others that it offers. The list of tools shows it too. The agents, assistants and products of a tool (Claude Code, Codex, Gemini Spark) are under its models, each with a link to the last piece of news that names it, when there is one in the last 6 months.
 While the app runs, the page reads every tool again by itself when its last update is an hour old: at the start of the app, then every hour (at once when the computer wakes up). The footer gives the day and time of the last update.
 The page reloads by itself when it is built again (a tool added elsewhere, `node build.mjs`) and when the app starts again.
+When the code of the app changes (an update with `git pull`), the app starts again by itself.
 
 A shortcut on the Desktop can start `Release Tracker.cmd`, with `assets/release-tracker.ico` as its icon.
 

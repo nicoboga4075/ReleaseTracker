@@ -1,7 +1,7 @@
 // The Release Tracker app: serves the page on this computer only and lets it add or remove a tool.
 // node app.mjs, then open the address it shows; node app.mjs --open opens it in the browser.
 // It takes the port of its last start when it is free (4321 the first time), else a free one; PORT=<port> asks for another one first.
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { watchFile } from 'node:fs';
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -241,6 +241,35 @@ const listen = (wanted) => new Promise((resolve, reject) => {
   });
 });
 
+// The files of the app itself: build.mjs and page.html are read again at each build, these only when the app starts
+const CODE = ['app.mjs', 'tools-lib.mjs'].map((name) => join(ROOT, name));
+const isValid = (path) => new Promise((resolve) => {
+  execFile(process.execPath, ['--check', path], { windowsHide: true }, (error) => resolve(!error));
+});
+
+// Its code has changed (an update): the app starts again by itself, and the pages open find it on the same port.
+// It waits for the end of a change of the tools, and keeps running when the new code cannot be read
+async function restart() {
+  if (busy) return restartSoon();
+  busy = true;
+  if ((await Promise.all(CODE.map(isValid))).includes(false)) {
+    busy = false;
+    return console.error('The new code of the app has an error: the app keeps running with the old one.');
+  }
+  console.log('The code of the app has changed: it starts again.');
+  server.close(() => {
+    spawn(process.execPath, ['app.mjs'], { cwd: ROOT, detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    process.exit(0);
+  });
+  return server.closeAllConnections();
+}
+// Several files are often saved together: one start for all of them
+let restarting;
+function restartSoon() {
+  clearTimeout(restarting);
+  restarting = setTimeout(restart, 2000);
+}
+
 process.title = 'Release Tracker';
 // The port of the last start, so that a page left open finds the app again
 const wanted = Number(process.env.PORT) || Number(await readFile(PORT_FILE, 'utf8').catch(() => '')) || 4321;
@@ -266,6 +295,11 @@ if (await runsOn(wanted)) {
   });
   // A page left open finds the app again and reloads: no new tab then
   setTimeout(() => pages.size || openPage(), WAIT);
+  for (const path of CODE) {
+    watchFile(path, { interval: 2000 }, (now, before) => {
+      if (now.mtimeMs !== before.mtimeMs) restartSoon();
+    });
+  }
   refresh();
   setInterval(refresh, CHECK);
 }
