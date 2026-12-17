@@ -271,6 +271,11 @@ async function readSource(tool, source, found) {
   const read = READERS[source.type];
   if (!read) throw new Error(`unknown type of source "${source.type}" in tools.json`);
   const all = (await read(source)).filter((e) => e.title && e.url.startsWith('https://') && e.date <= now);
+  if (!all.length && source.type === 'github') {
+    // Its page was read: the repository has no release, which is not an error
+    console.log(`${tool.name}, ${source.name}: no release yet`);
+    return;
+  }
   if (!all.length) throw new Error('no entry found, the format of the source may have changed');
   const list = source.match ? all.filter((e) => new RegExp(source.match, 'i').test(e.title)) : all;
   for (const e of list) {
