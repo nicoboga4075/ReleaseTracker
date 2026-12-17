@@ -23,7 +23,7 @@ Double-click `Release Tracker.cmd`. The app starts without a window, and the pag
 The gear next to **Tools** adds or removes a tool: give its name, its GitHub repository and/or the address of its feed. **Find on GitHub** and **Find on Feedly** look for them from the name of the tool: click one of the answers to fill the field. The page is rebuilt at once.
 **Stop the app**, under the gear, stops the app and closes its port. Started again while it runs, it only reloads the page.
 **News** lists the release notes and articles, day by day. **Coming soon** keeps the articles of TestingCatalog and NewsIA about what a company prepares or tests. Each article names its site (testingcatalog.com, newsia.fr), and the footer credits Feedly, TestingCatalog and NewsIA.
-**Models and versions** shows the newest model or version of each tool, as its release notes give it: the other recent models, the other lines still maintained (Python 3.14, .NET 10, Node.js 24) and the next preview. The list of tools shows it too.
+**Models, agents and versions** shows the newest model or version of each tool, as its release notes give it: the other recent models, the other lines still maintained (Python 3.14, .NET 10, Node.js 24) and the next preview. The list of tools shows it too. The agents and assistants of a tool (Claude Code, Codex, Gemini Spark) are under its models, each with a link to the last piece of news that names it, when there is one in the last 6 months.
 While the app runs, the page reads every tool again by itself when its last update is an hour old: at the start of the app, then every hour (at once when the computer wakes up). The footer gives the day and time of the last update.
 The page reloads by itself when it is built again (a tool added elsewhere, `node build.mjs`) and when the app starts again.
 
@@ -41,6 +41,7 @@ node tools.mjs help
 
 - `--github owner/repo`: the releases of a GitHub repository.
 - `--feed <address>`: a feed (RSS or Atom), read through Feedly, with its pictures.
+- `--agent <name>`: an agent or assistant of the tool (several times for several); the page has a field for them too.
 - `--color #RRGGBB` and `--logo picture.png` are optional: without a logo, the page shows the initial of the tool.
 
 Then run `node build.mjs` again.
@@ -57,6 +58,8 @@ The tools followed are the union of two files:
 Any tool of `tools.json` can be removed, Claude for example. It stays in the list of the gear, where **Add back** follows it again with its own sources (`node tools.mjs restore claude` does the same).
 
 The tools with their own reader (the Claude changelog, the ChatGPT and Gemini release notes, the .NET and Python releases) are set in `tools.json` by hand.
+
+`"agents": ["Claude Code", "Cowork"]` gives the agents and assistants of a tool. They have no version number to find them by, so a new one is added there.
 
 A source of `tools.json` can also be:
 

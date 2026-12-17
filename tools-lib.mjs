@@ -85,8 +85,8 @@ function githubSource(repo) {
   return { type: 'github', name: `the GitHub releases of ${repo}`, url: `https://github.com/${repo}/releases`, repo };
 }
 
-// A new tool from a name, feeds, GitHub repositories and a color; throws an Error with a sentence for the user
-export function makeTool(tools, { name = '', feeds = [], repos = [], color }) {
+// A new tool from a name, feeds, GitHub repositories, the names of its agents and assistants, and a color; throws an Error with a sentence for the user
+export function makeTool(tools, { name = '', feeds = [], repos = [], agents = [], color }) {
   name = name.trim();
   if (!slug(name)) throw new Error('Give the name of the tool, with at least one letter or digit.');
   if (name.length > 40) throw new Error('Give a shorter name: 40 characters at most.');
@@ -98,6 +98,9 @@ export function makeTool(tools, { name = '', feeds = [], repos = [], color }) {
   tool.sources = tool.sources.filter((s, i) => tool.sources.findIndex((o) => sameAddress(o) === sameAddress(s)) === i);
   if (!tool.sources.length) throw new Error('Give at least one source: a GitHub repository or the address of a feed.');
   checkTwice(tools, tool);
+  const named = [...new Set(agents.map((a) => a.trim()).filter(Boolean))];
+  if (named.length > 12 || named.some((a) => a.length > 40)) throw new Error('Give at most 12 agents or assistants, of 40 characters at most.');
+  if (named.length) tool.agents = named;
   // The picture of the GitHub account (nodejs for nodejs/node) is most often the logo of the tool
   const repo = tool.sources.find((s) => s.type === 'github')?.repo;
   if (repo) tool.logoUrl = `https://github.com/${repo.split('/')[0]}.png?size=64`;

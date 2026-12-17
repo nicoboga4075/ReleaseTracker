@@ -294,7 +294,7 @@ function logoOf(logo, logoUrl) {
   return isAddress(logoUrl) ? logoUrl : null;
 }
 
-const results = await Promise.all(TOOLS.map(async ({ sources, logo, logoUrl, ...tool }) => {
+const results = await Promise.all(TOOLS.map(async ({ sources, logo, logoUrl, agents, ...tool }) => {
   const kept = only && !only.includes(tool.id) && last.tools.find((t) => t.id === tool.id);
   if (kept) {
     const own = last.entries.filter((e) => e.tool === tool.id || e.also?.includes(tool.id)).map((e) => ({ ...e, tool: tool.id, also: undefined }));
@@ -476,7 +476,25 @@ function versionsOf(id) {
   if (models.length) return { kind: 'models', latest: show(models[0]), others: models.slice(1).filter((m) => m.seen >= since).map(show) };
   return releasesOf(own.filter((e) => ['update', 'security', 'beta'].includes(e.type)));
 }
-const tools = results.map((r) => ({ ...r.tool, versions: versionsOf(r.tool.id) }));
+
+// The agents and assistants of a tool ("agents" in tools.json), each at its last piece of news of these months:
+// a release note that names it, or else an article. They have no number, so their names are given, not guessed
+function namedIn(name) {
+  const text = name.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
+  // One word alone keeps its capital (Dots, not dots); several words are found in any case
+  return new RegExp(String.raw`(?<![\p{L}\p{N}])${text}(?![\p{L}\p{N}])`, name.includes(' ') ? 'iu' : 'u');
+}
+function agentsOf({ id, agents = [] }) {
+  const since = new Date(now - MODEL_DAYS * 864e5).toISOString().slice(0, 10);
+  const own = entries.filter((e) => (e.tool === id || e.also?.includes(id)) && e.type !== 'retired' && e.date >= since);
+  const isNote = (e) => !['article', 'upcoming'].includes(e.type);
+  return agents.map((name) => {
+    const named = own.filter((e) => namedIn(name).test(e.title));
+    const last = named.find(isNote) ?? named[0];
+    return last && { name, date: last.date, url: last.url, title: last.title };
+  }).filter(Boolean).sort((a, b) => b.date.localeCompare(a.date));
+}
+const tools = results.map((r, i) => ({ ...r.tool, versions: versionsOf(r.tool.id), agents: agentsOf(TOOLS[i]) }));
 
 const icons = new URL('./assets/icons/', import.meta.url);
 const symbols = await Promise.all((await readdir(icons)).filter((f) => f.endsWith('.svg')).map(async (file) => {

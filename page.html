@@ -227,11 +227,11 @@ footer svg.i { width: 16px; height: 16px; }
 <main>
   <nav class="views" aria-label="Pages">
     <a href="#news"><svg class="i" aria-hidden="true"><use href="#i-news"/></svg>News</a>
-    <a href="#models"><svg class="i" aria-hidden="true"><use href="#i-bot"/></svg>Models and versions</a>
+    <a href="#models"><svg class="i" aria-hidden="true"><use href="#i-bot"/></svg>Models, agents and versions</a>
   </nav>
   <div id="failed"></div>
-  <section id="models-view" aria-label="Models and versions" hidden>
-    <p>The newest model or version of each tool, as its own release notes give it. Click one to read its notes.</p>
+  <section id="models-view" aria-label="Models, agents and versions" hidden>
+    <p>The newest model or version of each tool, as its own release notes give it, and its agents and assistants in the news of the last 6 months. Click one to read its notes.</p>
     <ul id="cards"></ul>
   </section>
   <div id="news-view">
@@ -264,6 +264,7 @@ footer svg.i { width: 16px; height: 16px; }
       <ul class="suggest" id="feed-found" aria-live="polite"></ul>
     </div>
     <p class="hint">Give the repository, the feed, or both.</p>
+    <label>Its agents and assistants, separated by commas (optional)<input name="agents" placeholder="Claude Code, Cowork" autocomplete="off" spellcheck="false"></label>
     <button class="button primary" type="submit"><svg class="i" aria-hidden="true"><use href="#i-add"/></svg>Add the tool</button>
   </form>
   <output id="work"></output>
@@ -449,17 +450,18 @@ function show(keep) {
 // The Models page: the tools chosen on the left, or all of them
 const outOn = (v) => `Out on ${format(v.date, { day: 'numeric', month: 'short', year: 'numeric' })}`;
 const away = (v, className) => el('a', { href: v.url, target: '_blank', rel: 'noopener', textContent: v.name, title: outOn(v), className });
+// An agent has no version: its link opens the last piece of news that names it
+const agentChip = (a) => el('a', { href: a.url, target: '_blank', rel: 'noopener', className: 'chip', textContent: a.name, title: `${format(a.date, { day: 'numeric', month: 'short', year: 'numeric' })}: ${a.title}` });
 function modelCard(t) {
   const v = t.versions;
   const card = el('li', { className: `t-${t.id}` }, el('div', { className: 'who' }, logo(t), el('span', { textContent: t.name })));
-  if (!v?.latest) {
-    card.append(el('p', { className: 'when', textContent: 'No model or version found in its news yet.' }));
-    return card;
-  }
-  card.append(el('h3', {}, away(v.latest)), el('p', { className: 'when', textContent: `${v.kind === 'models' ? 'Newest model' : 'Newest version'}. ${outOn(v.latest)}` }));
+  const agents = t.agents ?? [];
+  if (v?.latest) card.append(el('h3', {}, away(v.latest)), el('p', { className: 'when', textContent: `${v.kind === 'models' ? 'Newest model' : 'Newest version'}. ${outOn(v.latest)}` }));
+  else if (!agents.length) card.append(el('p', { className: 'when', textContent: 'No model, agent or version found in its news yet.' }));
   const rows = [];
-  if (v.others.length) rows.push(el('dt', { textContent: v.kind === 'models' ? 'Other models' : 'Also maintained' }), el('dd', {}, ...v.others.map((o) => away(o, 'chip'))));
-  if (v.preview) rows.push(el('dt', { textContent: 'Coming next' }), el('dd', {}, away(v.preview, 'chip')));
+  if (v?.others.length) rows.push(el('dt', { textContent: v.kind === 'models' ? 'Other models' : 'Also maintained' }), el('dd', {}, ...v.others.map((o) => away(o, 'chip'))));
+  if (v?.preview) rows.push(el('dt', { textContent: 'Coming next' }), el('dd', {}, away(v.preview, 'chip')));
+  if (agents.length) rows.push(el('dt', { textContent: 'Agents and assistants' }), el('dd', {}, ...agents.map(agentChip)));
   if (rows.length) card.append(el('dl', {}, ...rows));
   return card;
 }
@@ -607,7 +609,7 @@ $('add').onsubmit = (event) => {
     const missed = a.failed.length ? ` ${a.failed.join(' and ')} could not be read.` : '';
     return `${a.name} added with ${a.found} pieces of news.${missed}`;
   };
-  change(`Reading the news of ${form.name.trim()}: it can take a minute…`, () => ask('POST', '/api/tools', { name: form.name, repos: [form.repo], feeds: [form.feed] }), done);
+  change(`Reading the news of ${form.name.trim()}: it can take a minute…`, () => ask('POST', '/api/tools', { name: form.name, repos: [form.repo], feeds: [form.feed], agents: form.agents.split(',') }), done);
 };
 // The buttons that change the tools show only when the app answers
 // The page listens to the app: it reloads itself when the page was built again (a tool added

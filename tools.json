@@ -4,6 +4,13 @@
     "name": "Claude",
     "color": "#F2B38B",
     "logo": "claude.png",
+    "agents": [
+      "Claude Code",
+      "Cowork",
+      "Managed Agents",
+      "Claude in Chrome",
+      "Claude Tag"
+    ],
     "sources": [
       {
         "type": "claude-changelog",
@@ -46,6 +53,12 @@
     "name": "ChatGPT",
     "color": "#7FD8B0",
     "logo": "chatgpt.png",
+    "agents": [
+      "Codex",
+      "ChatGPT Work",
+      "Dots",
+      "Deep research"
+    ],
     "sources": [
       {
         "type": "chatgpt-release-notes",
@@ -81,6 +94,13 @@
     "name": "Gemini",
     "color": "#8FD3D9",
     "logo": "gemini.png",
+    "agents": [
+      "Gemini agent",
+      "Gemini Spark",
+      "Antigravity",
+      "Gemini in Chrome",
+      "Jules"
+    ],
     "sources": [
       {
         "type": "gemini-release-notes",

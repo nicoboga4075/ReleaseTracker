@@ -7,13 +7,14 @@ import { findTool, makeTool, readTools, removedTools, saveTools } from './tools-
 const HELP = `Release Tracker: the tools it follows
 
   node tools.mjs list
-  node tools.mjs add "<name>" [--feed <address>]... [--github <owner/repo>]... [--color <#hex>] [--logo <picture.png>]
+  node tools.mjs add "<name>" [--feed <address>]... [--github <owner/repo>]... [--agent <name>]... [--color <#hex>] [--logo <picture.png>]
   node tools.mjs remove "<name or id>"
   node tools.mjs restore "<name or id>"
 
   restore    follows again a tool of tools.json that was removed, with its own sources
   --feed     a feed (RSS or Atom) of the tool, read through Feedly: its articles, with their pictures
   --github   a GitHub repository: its releases
+  --agent    an agent or assistant of the tool, shown with its last piece of news
   --color    the color of the tool on the page (one is picked otherwise)
   --logo     a square PNG picture; without one, the page shows the initial of the tool
 
@@ -35,13 +36,14 @@ if (command === 'list') {
   const removed = await removedTools();
   if (removed.length) console.log(`\nRemoved, can be restored: ${removed.map((t) => t.id).join(', ')}`);
 } else if (command === 'add') {
-  const options = { name, feeds: [], repos: [] };
+  const options = { name, feeds: [], repos: [], agents: [] };
   let logo;
   for (let i = 0; i < rest.length; i += 2) {
     const [option, value] = [rest[i], rest[i + 1]];
     if (!value) fail(`${option} needs a value.`);
     if (option === '--feed') options.feeds.push(value);
     else if (option === '--github') options.repos.push(value);
+    else if (option === '--agent') options.agents.push(value);
     else if (option === '--color') options.color = value;
     else if (option === '--logo') logo = value;
     else fail(`Unknown option: ${option}`);
