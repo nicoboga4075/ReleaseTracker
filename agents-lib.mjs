@@ -3,12 +3,12 @@
 // No list of names: what is kept depends only on the sentence and on the words around it.
 const WORD = String.raw`\p{Lu}[\p{L}\p{N}]*`;
 const NAME = String.raw`(?<![\p{L}\p{N}])(${WORD}(?: ${WORD}){0,2})`;
-const THE = String.raw`(?:(?:an?|the|our|its|your|une?|le|son|notre|votre) |l')`;
+const THE = "(?:(?:an?|the|our|its|your|une?|le|son|notre|votre) |l')";
 // Up to four words describe it: "our proactive work agent"; "the agent" alone speaks of one already named
 const KIND = String.raw`(?:(?!${THE})[\p{L}\p{N}-]+ ){0,4}(?:agent|assistant)(?![\p{L}\p{N}-])`;
 const SENTENCES = [
-  new RegExp(String.raw`${NAME}(?: ?[,:] | is | est )(?!(?:the |l')(?:agent|assistant) (?!IA|AI|de |d'|of |from ))${THE}${KIND}`, 'gu'),
-  new RegExp(String.raw`(?:agent|assistant)(?: IA| AI)? (?:named|called|dubbed|nommé|appelé|baptisé) ${NAME}`, 'gu'),
+  new RegExp(`${NAME}(?: ?[,:] | is | est )(?!(?:the |l')(?:agent|assistant) (?!IA|AI|de |d'|of |from ))${THE}${KIND}`, 'gu'),
+  new RegExp(`(?:agent|assistant)(?: IA| AI)? (?:named|called|dubbed|nommé|appelé|baptisé) ${NAME}`, 'gu'),
 ];
 const PROPER = new RegExp(NAME, 'gu');
 const OWNER = new RegExp(String.raw`^[^.;:!?]{0,40}?(?<![\p{L}])(?:de |d'|of |from |by |par )(${WORD})`, 'u');
@@ -103,7 +103,10 @@ export function productsInNews(list, tool) {
 const SEARCHES = [['assistant IA', 'fr-FR'], ['AI assistant', 'en-US'], ['AI agent', 'en-US']];
 export async function agentsInPress(tool, { rss, page }) {
   const articles = new Map();
-  const lists = await Promise.allSettled(SEARCHES.map(([words, market]) => rss(`https://www.bing.com/news/search?q=${encodeURIComponent(`"${tool}" ${words}`)}&format=rss&setmkt=${market}`)));
+  const lists = await Promise.allSettled(SEARCHES.map(([words, market]) => {
+    const query = encodeURIComponent(`"${tool}" ${words}`);
+    return rss(`https://www.bing.com/news/search?q=${query}&format=rss&setmkt=${market}`);
+  }));
   if (lists.every((l) => l.status === 'rejected')) throw lists[0].reason;
   for (const list of lists) {
     for (const item of list.value ?? []) {

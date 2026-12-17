@@ -44,6 +44,8 @@ async function refresh() {
   try {
     const { error } = await build();
     if (error) console.error('The page could not be updated: the app tries again in 10 minutes.');
+  } catch (error) {
+    console.error(`The page could not be updated: ${error.message}. The app tries again in 10 minutes.`);
   } finally {
     busy = false;
   }
@@ -300,6 +302,6 @@ if (await runsOn(wanted)) {
       if (now.mtimeMs !== before.mtimeMs) restartSoon();
     });
   }
-  refresh();
   setInterval(refresh, CHECK);
+  await refresh();
 }
