@@ -1,6 +1,6 @@
 {
   "name": "release-tracker",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "One page with the latest versions, release notes and articles of the tools I follow.",
   "private": true,
   "license": "MIT",

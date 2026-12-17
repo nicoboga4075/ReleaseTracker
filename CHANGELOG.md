@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file. Dates are displayed in UTC.
 
+#### v1.1.0
+
+> 17 December 2026
+
+- ✨ Keep the tools added and removed on this computer in tools.local.json (17 December 2026) [`5921ca9`](https://github.com/nicoboga4075/ReleaseTracker/commit/5921ca9b57ca61de4bf54a75db95f1bea3590008)
+- ✨ Show the agents and assistants of each tool with its models (17 December 2026) [`3de506e`](https://github.com/nicoboga4075/ReleaseTracker/commit/3de506ecd7c2c39f26f37d2b50169f5c3db6a470)
+- ✨ Find the agents and assistants of a tool by themselves (17 December 2026) [`4df3a14`](https://github.com/nicoboga4075/ReleaseTracker/commit/4df3a14c0d706a7d2d15661d791299fa8bfa06e5)
+- ✨ Start the app again when its code changes (17 December 2026) [`3ceba70`](https://github.com/nicoboga4075/ReleaseTracker/commit/3ceba70e1c9a3e540854ae3c16d6da6afd14b79c)
+- 🐛 Accept a GitHub repository without releases (17 December 2026) [`2408ff5`](https://github.com/nicoboga4075/ReleaseTracker/commit/2408ff5d0a55d38127b0d7a3ec6304e77ee6bf75)
+- 🐛 Keep the app running when an update fails (17 December 2026) [`2f079bc`](https://github.com/nicoboga4075/ReleaseTracker/commit/2f079bce71dbc62459eecf5c7bf678acb995ab53)
+
 #### v1.0.1
 
 > 16 December 2026
