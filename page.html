@@ -78,6 +78,8 @@ dialog::backdrop { background: rgb(10 13 20 / 70%); }
 #followed .removed img, #followed .removed .initial, #followed .removed strong { opacity: .5; }
 .remove { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; border: 0; border-radius: 4px; background: none; color: var(--muted); }
 .remove:hover, .remove.sure { background: var(--card); color: var(--bad); }
+.restore:hover { color: var(--text); }
+.removed .initial { background: var(--card); color: var(--text); }
 #add { display: grid; gap: 12px; margin-top: 22px; }
 #add h3 { font-size: 16px; font-weight: 600; }
 #add label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
@@ -484,7 +486,7 @@ function clearFilters() {
   show();
   $('search').focus();
 }
-// Add or remove a tool: the app (app.mjs) changes tools.json and rebuilds the page
+// Add or remove a tool: the app (app.mjs) changes tools.local.json and rebuilds the page
 async function ask(method, path, body) {
   const res = await fetch(path, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
   const answer = await res.json().catch(() => ({}));
@@ -524,6 +526,17 @@ function fillManager() {
     return el('li', {}, logo(t), el('span', {}, el('strong', { textContent: t.name }), el('small', { textContent: `${count} pieces of news in all` })), remove);
   });
   $('followed').replaceChildren(...rows);
+  showRemoved();
+}
+// The tools of tools.json removed on this computer, under the others: one click follows them again
+async function showRemoved() {
+  const { removed = [] } = await ask('GET', '/api/tools').catch(() => ({}));
+  $('followed').querySelectorAll('.removed').forEach((row) => row.remove());
+  $('followed').append(...removed.map((t) => {
+    const restore = el('button', { type: 'button', className: 'remove restore' }, icon('add'), 'Add back');
+    restore.onclick = () => change(`Reading the news of ${t.name}: it can take a minute\u2026`, () => ask('POST', `/api/tools/${t.id}/restore`), (a) => `${a.name} is followed again.`);
+    return el('li', { className: 'removed' }, logo(t), el('span', {}, el('strong', { textContent: t.name }), el('small', { textContent: 'Removed' })), restore);
+  }));
 }
 // The buttons that find the repository and the feed from the name of the tool
 const big = (n) => (n >= 1000 ? `${Math.round(n / 100) / 10}k` : String(n));

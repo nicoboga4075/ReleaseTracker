@@ -4,6 +4,7 @@
 // (dist/data.json), as the app does after a tool is added or removed.
 import { existsSync } from 'node:fs';
 import { cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { readTools } from './tools-lib.mjs';
 
 // The version of the app, as on its GitHub release: the one of package.json
 const { version: VERSION } = JSON.parse(await readFile(new URL('./package.json', import.meta.url), 'utf8'));
@@ -236,7 +237,7 @@ const READERS = {
 };
 
 // The tools to follow: add or remove one with tools.mjs (node tools.mjs help)
-const TOOLS = JSON.parse(await readFile(new URL('./tools.json', import.meta.url), 'utf8'));
+const TOOLS = await readTools();
 const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7).split(',').filter(Boolean);
 const LAST = new URL('./dist/data.json', import.meta.url);
 const lastBuild = existsSync(LAST) ? JSON.parse(await readFile(LAST, 'utf8')) : { tools: [], entries: [] };

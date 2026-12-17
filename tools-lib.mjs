@@ -1,12 +1,47 @@
-// The list of tools of tools.json, shared by tools.mjs (command line) and app.mjs (the page).
+// The list of tools, shared by build.mjs, tools.mjs (command line) and app.mjs (the page): tools.json gives the tools of
+// the repository, tools.local.json (not in git) the tools added and removed on this computer.
 import { readFile, writeFile } from 'node:fs/promises';
 
-const FILE = new URL('./tools.json', import.meta.url);
+const SHARED = new URL('./tools.json', import.meta.url);
+const LOCAL = new URL('./tools.local.json', import.meta.url);
 const COLORS = ['#F2B38B', '#7FD8B0', '#B3A4F5', '#6FA8DC', '#E8A0BF', '#EBD592', '#8FD3D9', '#C9B79C'];
 
 export const slug = (name) => name.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').split(/[^a-z0-9]+/).filter(Boolean).join('-');
-export const readTools = async () => JSON.parse(await readFile(FILE, 'utf8'));
-export const saveTools = (tools) => writeFile(FILE, `${JSON.stringify(tools, null, 2)}\n`);
+const readShared = async () => JSON.parse(await readFile(SHARED, 'utf8'));
+
+// What this computer adds and removes; nothing when tools.local.json does not exist
+async function readLocal() {
+  try {
+    return { added: [], removed: [], ...JSON.parse(await readFile(LOCAL, 'utf8')) };
+  } catch (error) {
+    if (error.code === 'ENOENT') return { added: [], removed: [] };
+    throw new Error(`tools.local.json could not be read: ${error.message}`);
+  }
+}
+
+// The union of the two files: the tools of tools.json without those removed here, then the tools added here.
+// A tool added here with the id of a tool of tools.json takes its place
+function union(shared, { added, removed }) {
+  const hidden = new Set([...removed.map((word) => shared[findTool(shared, word)]?.id), ...added.map((t) => t.id)]);
+  return [...shared.filter((t) => !hidden.has(t.id)), ...added];
+}
+export const readTools = async () => union(await readShared(), await readLocal());
+
+// The tools of tools.json that are not followed on this computer: they can be restored
+export async function removedTools() {
+  const tools = await readTools();
+  return (await readShared()).filter((t) => !tools.some((o) => o.id === t.id));
+}
+
+// Writes what differs from tools.json in tools.local.json: tools.json never changes
+export async function saveTools(tools) {
+  const shared = await readShared();
+  const same = new Set(shared.map((t) => JSON.stringify(t)));
+  const added = tools.filter((t) => !same.has(JSON.stringify(t)));
+  const removed = shared.map((t) => t.id).filter((id) => !tools.some((t) => t.id === id));
+  await writeFile(LOCAL, `${JSON.stringify({ added, removed }, null, 2)}\n`);
+}
+
 export const findTool = (tools, word) => tools.findIndex((t) => t.id === slug(word) || t.name.toLowerCase() === word.trim().toLowerCase());
 
 // A name without case, accents, spaces or signs: Node.js, NodeJS and node js are the same tool

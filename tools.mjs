@@ -1,15 +1,17 @@
-// Adds, removes or lists the tools that Release Tracker follows, in tools.json.
+// Adds, removes or lists the tools that Release Tracker follows; the changes go to tools.local.json.
 // node tools.mjs help (the app, node app.mjs, does the same from the page)
 import { copyFile } from 'node:fs/promises';
 import { extname } from 'node:path';
-import { findTool, makeTool, readTools, saveTools } from './tools-lib.mjs';
+import { findTool, makeTool, readTools, removedTools, saveTools } from './tools-lib.mjs';
 
 const HELP = `Release Tracker: the tools it follows
 
   node tools.mjs list
   node tools.mjs add "<name>" [--feed <address>]... [--github <owner/repo>]... [--color <#hex>] [--logo <picture.png>]
   node tools.mjs remove "<name or id>"
+  node tools.mjs restore "<name or id>"
 
+  restore    follows again a tool of tools.json that was removed, with its own sources
   --feed     a feed (RSS or Atom) of the tool, read through Feedly: its articles, with their pictures
   --github   a GitHub repository: its releases
   --color    the color of the tool on the page (one is picked otherwise)
@@ -30,6 +32,8 @@ const [command, name, ...rest] = process.argv.slice(2);
 
 if (command === 'list') {
   for (const t of tools) console.log(`${t.id.padEnd(12)} ${t.name.padEnd(14)} ${t.sources.map((s) => s.name).join('; ')}`);
+  const removed = await removedTools();
+  if (removed.length) console.log(`\nRemoved, can be restored: ${removed.map((t) => t.id).join(', ')}`);
 } else if (command === 'add') {
   const options = { name, feeds: [], repos: [] };
   let logo;
@@ -63,6 +67,12 @@ if (command === 'list') {
   const [removed] = tools.splice(index, 1);
   await saveTools(tools);
   console.log(`${removed.name} removed. Run node build.mjs to update the page.`);
+} else if (command === 'restore') {
+  const removed = await removedTools();
+  const tool = removed[findTool(removed, name ?? '')];
+  if (!tool) fail(removed.length ? `Give a removed tool: ${removed.map((t) => t.id).join(', ')}.` : 'No tool of tools.json is removed.');
+  await saveTools([...tools, tool]);
+  console.log(`${tool.name} restored. Run node build.mjs to see it on the page.`);
 } else {
   console.log(HELP);
   if (command && command !== 'help') process.exitCode = 1;

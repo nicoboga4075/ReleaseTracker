@@ -10,7 +10,7 @@ One page with the latest versions, release notes and articles of the tools I fol
 npm run build
 ```
 
-It reads every source of `tools.json` and writes `dist/index.html` and `dist/feed.xml`. Node.js 20 or later, no package to install: `package.json` only holds the version and the commands, so `node build.mjs` does the same.
+It reads every source of `tools.json` and `tools.local.json` (below) and writes `dist/index.html` and `dist/feed.xml`. Node.js 20 or later, no package to install: `package.json` only holds the version and the commands, so `node build.mjs` does the same.
 
 ## Open the page
 
@@ -35,6 +35,7 @@ A shortcut on the Desktop can start `Release Tracker.cmd`, with `assets/release-
 node tools.mjs list
 node tools.mjs add "Node.js" --github nodejs/node --feed https://nodejs.org/en/feed/blog.xml
 node tools.mjs remove "Node.js"
+node tools.mjs restore claude
 node tools.mjs help
 ```
 
@@ -43,6 +44,17 @@ node tools.mjs help
 - `--color #RRGGBB` and `--logo picture.png` are optional: without a logo, the page shows the initial of the tool.
 
 Then run `node build.mjs` again.
+
+The tools followed are the union of two files:
+
+- `tools.json`: the tools of the repository. The app never changes it.
+- `tools.local.json`: the tools added and removed on this computer, from the page or the command line. Git ignores it.
+
+```json
+{ "added": [], "removed": ["claude"] }
+```
+
+Any tool of `tools.json` can be removed, Claude for example. It stays in the list of the gear, where **Add back** follows it again with its own sources (`node tools.mjs restore claude` does the same).
 
 The tools with their own reader (the Claude changelog, the ChatGPT and Gemini release notes, the .NET and Python releases) are set in `tools.json` by hand.
 

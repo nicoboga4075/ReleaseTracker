@@ -7,7 +7,7 @@ import { readFile, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { findTool, makeTool, readTools, saveTools } from './tools-lib.mjs';
+import { findTool, makeTool, readTools, removedTools, saveTools } from './tools-lib.mjs';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 const DIST = join(ROOT, 'dist');
@@ -121,6 +121,15 @@ async function removeTool(res, tools, word) {
   return send(res, 200, { name: removed.name });
 }
 
+// Follows again a tool of tools.json that was removed, with its own sources
+async function restoreTool(res, tools, id) {
+  const tool = (await removedTools()).find((t) => t.id === id);
+  if (!tool) return send(res, 404, { error: 'This tool is already followed.' });
+  await saveTools([...tools, tool]);
+  await build([id]);
+  return send(res, 200, { name: tool.name });
+}
+
 // Started without a window (the shortcut of the Desktop), the app stops from the page
 // Once it has answered, the app stops at once and its port closes
 function stop(res) {
@@ -133,6 +142,8 @@ function change(req, res, tools) {
   if (req.method === 'POST' && req.url === '/api/stop') return stop(res);
   const match = req.method === 'DELETE' && /^\/api\/tools\/([a-z0-9-]+)$/.exec(req.url);
   if (match) return removeTool(res, tools, match[1]);
+  const restore = req.method === 'POST' && /^\/api\/tools\/([a-z0-9-]+)\/restore$/.exec(req.url);
+  if (restore) return restoreTool(res, tools, restore[1]);
   return send(res, 404, { error: 'Unknown request.' });
 }
 
@@ -162,7 +173,10 @@ async function api(req, res) {
   const search = req.method === 'GET' && /^\/api\/feeds\?q=([^&]{1,200})$/.exec(req.url);
   if (search) return searchFeeds(res, search[1]);
   const tools = await readTools();
-  if (req.method === 'GET' && req.url === '/api/tools') return send(res, 200, { tools: tools.map(({ id, name }) => ({ id, name })) });
+  if (req.method === 'GET' && req.url === '/api/tools') {
+    const names = (list) => list.map(({ id, name }) => ({ id, name }));
+    return send(res, 200, { tools: names(tools), removed: (await removedTools()).map(({ id, name, logo }) => ({ id, name, logo: logo && `logos/${logo}` })) });
+  }
   if (busy) return send(res, 409, { error: 'The page is being updated: try again in a moment.' });
   busy = true;
   try {
