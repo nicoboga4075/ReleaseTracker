@@ -23,7 +23,7 @@ Double-click `Release Tracker.cmd`. The app starts without a window, and the pag
 The gear next to **Tools** adds or removes a tool: give its name, its GitHub repository and/or the address of its feed. **Find on GitHub** and **Find on Feedly** look for them from the name of the tool: click one of the answers to fill the field. The page is rebuilt at once.
 **Stop the app**, under the gear, stops the app and closes its port. Started again while it runs, it only reloads the page.
 **News** lists the release notes and articles, day by day. **Coming soon** keeps the articles of TestingCatalog and NewsIA about what a company prepares or tests. Each article names its site (testingcatalog.com, newsia.fr), and the footer credits Feedly, TestingCatalog and NewsIA.
-**Models, agents and versions** shows the newest model or version of each tool, as its release notes give it: the other recent models, the other lines still maintained (Python 3.14, .NET 10, Node.js 24) and the next preview. The list of tools shows it too. The agents and assistants of a tool (Claude Code, Codex, Gemini Spark) are under its models, each with a link to the last piece of news that names it, when there is one in the last 6 months.
+**Models, agents and versions** shows the newest model or version of each tool, as its release notes give it: the other recent models, the other lines still maintained (Python 3.14, .NET 10, Node.js 24) and the next preview. For another tool, they are the names with a number that its news announces ("Introducing Kling 4.5 Preview"), which can be the models of others that it offers. The list of tools shows it too. The agents, assistants and products of a tool (Claude Code, Codex, Gemini Spark) are under its models, each with a link to the last piece of news that names it, when there is one in the last 6 months.
 While the app runs, the page reads every tool again by itself when its last update is an hour old: at the start of the app, then every hour (at once when the computer wakes up). The footer gives the day and time of the last update.
 The page reloads by itself when it is built again (a tool added elsewhere, `node build.mjs`) and when the app starts again.
 
@@ -59,7 +59,12 @@ Any tool of `tools.json` can be removed, Claude for example. It stays in the lis
 
 The tools with their own reader (the Claude changelog, the ChatGPT and Gemini release notes, the .NET and Python releases) are set in `tools.json` by hand.
 
-`"agents": ["Claude Code", "Cowork"]` gives the agents and assistants of a tool. They have no version number to find them by, so a new one is added there.
+The agents and assistants of a tool are found by themselves (`agents-lib.mjs`), from the sentences that present them ("Claude Duet, our proactive agent"):
+
+- in the news of the tool, each time the page is built, with the products that carry its name (Claude Design) or are often named beside them (Codex);
+- in the press, once a day: the name of the tool is searched on Bing News, and two sites must give the same agent.
+
+No name is written by hand in `tools.json`. The field of the page, or `--agent`, adds one that is not found.
 
 A source of `tools.json` can also be:
 

@@ -4,6 +4,7 @@
 // (dist/data.json), as the app does after a tool is added or removed.
 import { existsSync } from 'node:fs';
 import { cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { agentsInNews, agentsInPress, productsInNews } from './agents-lib.mjs';
 import { readTools } from './tools-lib.mjs';
 
 // The version of the app, as on its GitHub release: the one of package.json
@@ -294,7 +295,19 @@ function logoOf(logo, logoUrl) {
   return isAddress(logoUrl) ? logoUrl : null;
 }
 
-const results = await Promise.all(TOOLS.map(async ({ sources, logo, logoUrl, agents, ...tool }) => {
+// The agents of a tool that the press names: searched once a day
+const pageText = async (url) => text(withoutCode(await (await get(url)).text()));
+async function pressOf({ id, name }) {
+  const known = lastBuild.tools.find((t) => t.id === id)?.press;
+  if (known && now - new Date(known.at) < 864e5) return known;
+  try {
+    return { at: now.toISOString(), agents: await agentsInPress(name, { rss, page: pageText }) };
+  } catch (error) {
+    console.error(`${name}, the agents named in the press: ${error.message}`);
+    return known;
+  }
+}
+const results = await Promise.all(TOOLS.map(async ({ sources, logo, logoUrl, agents: _, ...tool }) => {
   const kept = only && !only.includes(tool.id) && last.tools.find((t) => t.id === tool.id);
   if (kept) {
     const own = last.entries.filter((e) => e.tool === tool.id || e.also?.includes(tool.id)).map((e) => ({ ...e, tool: tool.id, also: undefined }));
@@ -311,7 +324,8 @@ const results = await Promise.all(TOOLS.map(async ({ sources, logo, logoUrl, age
       failed.push({ name: source.name, url: source.url });
     }
   }
-  return { tool: { ...tool, logo: logoOf(logo, logoUrl), failed }, entries: [...found.values()] };
+  const press = await pressOf(tool);
+  return { tool: { ...tool, logo: logoOf(logo, logoUrl), failed, press }, entries: [...found.values()] };
 }));
 // The part of a page between its first <tag and its last </tag>
 function inside(html, tag) {
@@ -398,9 +412,31 @@ function modelsOf(list) {
       first.get(name).seen = e.date;
     }
   }
-  const models = [...first.values()];
+  return newestOf([...first.values()]);
+}
+// Without those whose family has a newer number, the newest first
+function newestOf(models) {
   const outdated = (m) => models.some((o) => familyOf(o.name) === familyOf(m.name) && above(numberOf(o.name), numberOf(m.name)) > 0);
   return models.filter((m) => !outdated(m)).sort((a, b) => b.date.localeCompare(a.date));
+}
+
+// For a tool whose notes give neither a known model nor a release: the names with a number that its news announces,
+// "Introducing Kling 4.5 Preview", "Nano Banana 3 is now on Higgsfield". They can be the models of others that it offers
+const NUMBERED = String.raw`((?:\p{Lu}[\p{L}\p{N}]*[ -]){1,3}\d{1,2}(?:\.\d{1,2})?(?![\p{L}\p{N}%]|[.,:/]\d)${WORD}${WORD})`;
+const ANNOUNCED = [
+  new RegExp(String.raw`(?<![\p{L}\p{N}])(?:Introducing|Announcing|Meet|Voici|Découvrez|lance|dévoile|présente|launches|unveils|releases) (?:the |our |new |le |la |son )?${NUMBERED}`, 'gu'),
+  new RegExp(String.raw`(?<![\p{L}\p{N}-])${NUMBERED} (?:is|are|est|sont) (?:now|here|out|live|available|désormais|maintenant|disponibles?)(?![\p{L}])`, 'giu'),
+];
+function announcedOf(list) {
+  const first = new Map();
+  for (const e of [...list].reverse()) {
+    const said = `${e.title}. ${e.summary ?? ''}`.replaceAll('\u2011', '-');
+    for (const name of ANNOUNCED.flatMap((a) => [...said.matchAll(a)].map((m) => m[1]))) {
+      // The second sentence ignores the case of "Is Here": the name still starts with a capital
+      if (/^\p{Lu}/u.test(name) && !first.has(name)) first.set(name, { name, date: e.date, url: e.url, seen: e.date });
+    }
+  }
+  return newestOf([...first.values()]);
 }
 
 // The versions of a tool from its releases: the newest stable one, the newest of the other lines
@@ -474,27 +510,38 @@ function versionsOf(id) {
   const since = new Date(now - MODEL_DAYS * 864e5).toISOString().slice(0, 10);
   const show = ({ name, date, url }) => ({ name, date, url });
   if (models.length) return { kind: 'models', latest: show(models[0]), others: models.slice(1).filter((m) => m.seen >= since).map(show) };
-  return releasesOf(own.filter((e) => ['update', 'security', 'beta'].includes(e.type)));
+  const releases = releasesOf(own.filter((e) => ['update', 'security', 'beta'].includes(e.type)));
+  if (releases) return releases;
+  const announced = announcedOf(own.filter((e) => e.date >= since && e.type !== 'retired'));
+  return announced.length ? { kind: 'announced', latest: show(announced[0]), others: announced.slice(1, 9).map(show) } : null;
 }
 
-// The agents and assistants of a tool ("agents" in tools.json), each at its last piece of news of these months:
-// a release note that names it, or else an article. They have no number, so their names are given, not guessed
+// The agents, assistants and products of a tool, each at its last piece of news of these months: a release note that names it,
+// or else an article. Their names are those given when the tool was added, then those its news presents
+// (agents-lib.mjs), then those the press presents
 function namedIn(name) {
   const text = name.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
   // One word alone keeps its capital (Dots, not dots); several words are found in any case
   return new RegExp(String.raw`(?<![\p{L}\p{N}])${text}(?![\p{L}\p{N}])`, name.includes(' ') ? 'iu' : 'u');
 }
-function agentsOf({ id, agents = [] }) {
+function agentsOf({ id, name: toolName, agents = [] }, press) {
   const since = new Date(now - MODEL_DAYS * 864e5).toISOString().slice(0, 10);
   const own = entries.filter((e) => (e.tool === id || e.also?.includes(id)) && e.type !== 'retired' && e.date >= since);
   const isNote = (e) => !['article', 'upcoming'].includes(e.type);
-  return agents.map((name) => {
-    const named = own.filter((e) => namedIn(name).test(e.title));
+  const names = [...agents];
+  // ChatGPT Dots is Dots, already given
+  const isKnown = (name) => names.some((n) => namedIn(n).test(name) || namedIn(name).test(n));
+  for (const name of [...agentsInNews(own, toolName), ...productsInNews(own, toolName)]) if (!isKnown(name)) names.push(name);
+  const inPress = (press?.agents ?? []).filter((a) => a.date >= since && !isKnown(a.name));
+  const inNews = names.map((name) => {
+    const inTitle = own.filter((e) => namedIn(name).test(e.title));
+    const named = inTitle.length ? inTitle : own.filter((e) => namedIn(name).test(e.summary ?? ''));
     const last = named.find(isNote) ?? named[0];
     return last && { name, date: last.date, url: last.url, title: last.title };
-  }).filter(Boolean).sort((a, b) => b.date.localeCompare(a.date));
+  }).filter(Boolean);
+  return [...inNews, ...inPress].sort((a, b) => b.date.localeCompare(a.date));
 }
-const tools = results.map((r, i) => ({ ...r.tool, versions: versionsOf(r.tool.id), agents: agentsOf(TOOLS[i]) }));
+const tools = results.map((r, i) => ({ ...r.tool, versions: versionsOf(r.tool.id), agents: agentsOf(TOOLS[i], r.tool.press) }));
 
 const icons = new URL('./assets/icons/', import.meta.url);
 const symbols = await Promise.all((await readdir(icons)).filter((f) => f.endsWith('.svg')).map(async (file) => {

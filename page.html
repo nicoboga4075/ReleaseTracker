@@ -231,7 +231,7 @@ footer svg.i { width: 16px; height: 16px; }
   </nav>
   <div id="failed"></div>
   <section id="models-view" aria-label="Models, agents and versions" hidden>
-    <p>The newest model or version of each tool, as its own release notes give it, and its agents and assistants in the news of the last 6 months. Click one to read its notes.</p>
+    <p>The newest model or version of each tool, as its own release notes give it, and its agents, assistants and products in the news of the last 6 months. Click one to read its notes.</p>
     <ul id="cards"></ul>
   </section>
   <div id="news-view">
@@ -264,7 +264,7 @@ footer svg.i { width: 16px; height: 16px; }
       <ul class="suggest" id="feed-found" aria-live="polite"></ul>
     </div>
     <p class="hint">Give the repository, the feed, or both.</p>
-    <label>Its agents and assistants, separated by commas (optional)<input name="agents" placeholder="Claude Code, Cowork" autocomplete="off" spellcheck="false"></label>
+    <label>Its agents and assistants, only if you want to give them yourself (separated by commas)<input name="agents" placeholder="Claude Code, Cowork" autocomplete="off" spellcheck="false"></label>
     <button class="button primary" type="submit"><svg class="i" aria-hidden="true"><use href="#i-add"/></svg>Add the tool</button>
   </form>
   <output id="work"></output>
@@ -450,18 +450,19 @@ function show(keep) {
 // The Models page: the tools chosen on the left, or all of them
 const outOn = (v) => `Out on ${format(v.date, { day: 'numeric', month: 'short', year: 'numeric' })}`;
 const away = (v, className) => el('a', { href: v.url, target: '_blank', rel: 'noopener', textContent: v.name, title: outOn(v), className });
+const KINDS = { models: ['Newest model', 'Other models'], releases: ['Newest version', 'Also maintained'], announced: ['Newest model or version in its news', 'Also in its news'] };
 // An agent has no version: its link opens the last piece of news that names it
 const agentChip = (a) => el('a', { href: a.url, target: '_blank', rel: 'noopener', className: 'chip', textContent: a.name, title: `${format(a.date, { day: 'numeric', month: 'short', year: 'numeric' })}: ${a.title}` });
 function modelCard(t) {
   const v = t.versions;
   const card = el('li', { className: `t-${t.id}` }, el('div', { className: 'who' }, logo(t), el('span', { textContent: t.name })));
   const agents = t.agents ?? [];
-  if (v?.latest) card.append(el('h3', {}, away(v.latest)), el('p', { className: 'when', textContent: `${v.kind === 'models' ? 'Newest model' : 'Newest version'}. ${outOn(v.latest)}` }));
+  if (v?.latest) card.append(el('h3', {}, away(v.latest)), el('p', { className: 'when', textContent: `${KINDS[v.kind][0]}. ${outOn(v.latest)}` }));
   else if (!agents.length) card.append(el('p', { className: 'when', textContent: 'No model, agent or version found in its news yet.' }));
   const rows = [];
-  if (v?.others.length) rows.push(el('dt', { textContent: v.kind === 'models' ? 'Other models' : 'Also maintained' }), el('dd', {}, ...v.others.map((o) => away(o, 'chip'))));
+  if (v?.others.length) rows.push(el('dt', { textContent: KINDS[v.kind][1] }), el('dd', {}, ...v.others.map((o) => away(o, 'chip'))));
   if (v?.preview) rows.push(el('dt', { textContent: 'Coming next' }), el('dd', {}, away(v.preview, 'chip')));
-  if (agents.length) rows.push(el('dt', { textContent: 'Agents and assistants' }), el('dd', {}, ...agents.map(agentChip)));
+  if (agents.length) rows.push(el('dt', { textContent: 'Agents and products' }), el('dd', {}, ...agents.map(agentChip)));
   if (rows.length) card.append(el('dl', {}, ...rows));
   return card;
 }
