@@ -7,6 +7,7 @@ import { readFile, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { priceOf } from './company-lib.mjs';
 import { findTool, makeTool, readTools, removedTools, saveTools } from './tools-lib.mjs';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
@@ -149,6 +150,18 @@ function change(req, res, tools) {
   return send(res, 404, { error: 'Unknown request.' });
 }
 
+// The prices of the shares now, for the page: asked again when the last ones are a minute old, however many pages are open
+const MINUTE = 60_000;
+let prices = { at: 0, list: {} };
+async function readPrices() {
+  if (Date.now() - prices.at < MINUTE) return prices.list;
+  const { tools } = JSON.parse(await readFile(join(DIST, 'data.json'), 'utf8'));
+  const symbols = [...new Set(tools.map((t) => t.company?.symbol).filter(Boolean))];
+  const found = await Promise.all(symbols.map(async (symbol) => [symbol, await priceOf(symbol).catch(() => prices.list[symbol])]));
+  prices = { at: Date.now(), list: Object.fromEntries(found.filter(([, stock]) => stock)) };
+  return prices.list;
+}
+
 const builtAt = async () => (await stat(INDEX)).mtimeMs;
 const tell = (res, message) => res.write(`data: ${JSON.stringify(message)}\n\n`);
 
@@ -170,6 +183,7 @@ function showPages(res) {
 async function api(req, res) {
   if (req.method !== 'GET' && !fromPage(req)) return send(res, 403, { error: 'Only the Release Tracker page can change the tools.' });
   if (req.method === 'GET' && req.url === '/api/status') return send(res, 200, { app: 'release-tracker', built: await builtAt() });
+  if (req.method === 'GET' && req.url === '/api/prices') return send(res, 200, { prices: await readPrices() });
   if (req.method === 'GET' && req.url === '/api/events') return events(req, res);
   if (req.method === 'POST' && req.url === '/api/show') return showPages(res);
   const search = req.method === 'GET' && /^\/api\/feeds\?q=([^&]{1,200})$/.exec(req.url);
@@ -244,7 +258,7 @@ const listen = (wanted) => new Promise((resolve, reject) => {
 });
 
 // The files of the app itself: build.mjs and page.html are read again at each build, these only when the app starts
-const CODE = ['app.mjs', 'tools-lib.mjs'].map((name) => join(ROOT, name));
+const CODE = ['app.mjs', 'company-lib.mjs', 'tools-lib.mjs'].map((name) => join(ROOT, name));
 const isValid = (path) => new Promise((resolve) => {
   execFile(process.execPath, ['--check', path], { windowsHide: true }, (error) => resolve(!error));
 });

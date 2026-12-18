@@ -4,6 +4,7 @@
     "name": "Claude",
     "color": "#F2B38B",
     "logo": "claude.png",
+    "company": { "name": "Anthropic", "wikidata": "Q116758847" },
     "sources": [
       {
         "type": "claude-changelog",
@@ -46,6 +47,7 @@
     "name": "ChatGPT",
     "color": "#7FD8B0",
     "logo": "chatgpt.png",
+    "company": { "name": "OpenAI", "wikidata": "Q21708200" },
     "sources": [
       {
         "type": "chatgpt-release-notes",
@@ -81,6 +83,7 @@
     "name": "Gemini",
     "color": "#8FD3D9",
     "logo": "gemini.png",
+    "company": { "name": "Alphabet (Google)", "wikidata": "Q20800404", "stock": "GOOGL", "news": ["Google", "Alphabet"] },
     "sources": [
       {
         "type": "gemini-release-notes",
@@ -135,6 +138,7 @@
     "name": ".NET",
     "color": "#B3A4F5",
     "logo": "dotnet.png",
+    "company": { "name": "Microsoft", "wikidata": "Q2283" },
     "sources": [
       {
         "type": "dotnet-releases",

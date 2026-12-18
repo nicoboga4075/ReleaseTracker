@@ -5,6 +5,7 @@
 import { existsSync } from 'node:fs';
 import { cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { agentsInNews, agentsInPress, productsInNews } from './agents-lib.mjs';
+import { companyOf, priceOf, search } from './company-lib.mjs';
 import { readTools } from './tools-lib.mjs';
 
 // The version of the app, as on its GitHub release: the one of package.json
@@ -216,6 +217,19 @@ async function rss(feed) {
   });
 }
 
+// The articles of the press whose title has this name, for a tool without a feed; their pages are behind
+// Google News, so their reading time is not known (0)
+async function press(name, tool) {
+  const articles = await search(`intitle:"${name}"`, rss).catch((error) => {
+    // Refused for now: those of the last build
+    const kept = lastBuild.entries.filter((e) => e.tool === tool.id && e.site);
+    if (!kept.length) throw error;
+    return kept;
+  });
+  const inTitle = namedIn(name);
+  return articles.filter((a) => inTitle.test(a.title)).map((a) => ({ title: a.title, url: a.url, date: new Date(a.date), summary: '', site: a.site, read: 0, type: 'article' }));
+}
+
 // A feed that several tools use is read only once
 const reads = new Map();
 function once(name, read) {
@@ -235,6 +249,7 @@ const READERS = {
   feedly: (source) => once(`feedly ${source.kind} ${source.feed}`, feedly(source.feed, source.kind === 'release' ? undefined : 'article')),
   rss: (source) => once(`rss ${source.feed}`, () => rss(source.feed)),
   github: (source) => github(source.repo),
+  press: (source, tool) => press(source.query, tool),
 };
 
 // The tools to follow: add or remove one with tools.mjs (node tools.mjs help)
@@ -270,7 +285,7 @@ const key = ({ url, title }) => `${url.split('?')[0].replace(/\/$/, '')} ${title
 async function readSource(tool, source, found) {
   const read = READERS[source.type];
   if (!read) throw new Error(`unknown type of source "${source.type}" in tools.json`);
-  const all = (await read(source)).filter((e) => e.title && e.url.startsWith('https://') && e.date <= now);
+  const all = (await read(source, tool)).filter((e) => e.title && e.url.startsWith('https://') && e.date <= now);
   if (!all.length && source.type === 'github') {
     // Its page was read: the repository has no release, which is not an error
     console.log(`${tool.name}, ${source.name}: no release yet`);
@@ -287,7 +302,7 @@ async function readSource(tool, source, found) {
     }
     found.set(key(e), {
       tool: tool.id, type: typeFor(e, source), title: e.title, url: e.url,
-      date: e.date.toISOString().slice(0, 10), summary: e.summary, image: e.image, read: e.read,
+      date: e.date.toISOString().slice(0, 10), summary: e.summary, image: e.image, read: e.read, site: e.site,
     });
   }
   console.log(`${tool.name}, ${source.name}: ${list.length} entries`);
@@ -312,7 +327,26 @@ async function pressOf({ id, name }) {
     return known;
   }
 }
-const results = await Promise.all(TOOLS.map(async ({ sources, logo, logoUrl, agents: _, ...tool }) => {
+// The company of a tool: its CEO and its news are read again every 6 hours, the price of its share at each build.
+// { at } alone when the tool has none, so that it is not searched each time
+async function companyFor(tool) {
+  const last = lastBuild.tools.find((t) => t.id === tool.id)?.company;
+  const known = last?.given === JSON.stringify(tool.company) ? last : undefined;
+  if (known && now - new Date(known.at) < 6 * 36e5) {
+    if (!known.symbol) return known;
+    return { ...known, stock: await priceOf(known.symbol).catch(() => known.stock) };
+  }
+  try {
+    const company = await once(`company ${JSON.stringify(tool.company ?? tool.name)}`, () => companyOf(tool, rss));
+    const at = company?.events === null ? new Date(0) : now;
+    if (company?.events === null) console.log(`${tool.name}, the news of its company: Google News did not answer, tried again at the next update`);
+    return { at: at.toISOString(), given: JSON.stringify(tool.company), ...company, events: company?.events ?? known?.events ?? [] };
+  } catch (error) {
+    console.error(`${tool.name}, its company: ${error.message}`);
+    return known;
+  }
+}
+const results = await Promise.all(TOOLS.map(async ({ sources, logo, logoUrl, agents: _, company: given, ...tool }) => {
   const kept = only && !only.includes(tool.id) && last.tools.find((t) => t.id === tool.id);
   if (kept) {
     const own = last.entries.filter((e) => e.tool === tool.id || e.also?.includes(tool.id)).map((e) => ({ ...e, tool: tool.id, also: undefined }));
@@ -329,8 +363,8 @@ const results = await Promise.all(TOOLS.map(async ({ sources, logo, logoUrl, age
       failed.push({ name: source.name, url: source.url });
     }
   }
-  const press = await pressOf(tool);
-  return { tool: { ...tool, logo: logoOf(logo, logoUrl), failed, press }, entries: [...found.values()] };
+  const [press, company] = await Promise.all([pressOf(tool), companyFor({ ...tool, company: given })]);
+  return { tool: { ...tool, logo: logoOf(logo, logoUrl), failed, press, company }, entries: [...found.values()] };
 }));
 // The part of a page between its first <tag and its last </tag>
 function inside(html, tag) {

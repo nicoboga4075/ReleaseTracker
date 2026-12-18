@@ -20,10 +20,11 @@ Open the page through the app (below): opened as a file, `dist/index.html` only 
 
 Double-click `Release Tracker.cmd`. The app starts without a window, and the page opens in the browser at http://release-tracker.localhost:4321, on this computer only. When another program uses this port, the app takes a free one, and keeps it for its next starts.
 `npm start` starts it in a terminal instead.
-The gear next to **Tools** adds or removes a tool: give its name, its GitHub repository and/or the address of its feed. **Find on GitHub** and **Find on Feedly** look for them from the name of the tool: click one of the answers to fill the field. The page is rebuilt at once.
+The gear next to **Tools** adds or removes a tool: give its name, its GitHub repository and/or the address of its feed. **Find on GitHub** and **Find on Feedly** look for them from the name of the tool: click one of the answers to fill the field. With neither, the page follows the articles of the press about it, found by Google News (ASML, which has no feed). The page is rebuilt at once.
 **Stop the app**, under the gear, stops the app and closes its port. Started again while it runs, it only reloads the page.
 **News** lists the release notes and articles, day by day. **Coming soon** keeps the articles of TestingCatalog and NewsIA about what a company prepares or tests. Each article names its site (testingcatalog.com, newsia.fr), and the footer credits Feedly, TestingCatalog and NewsIA.
 **Models, agents and versions** shows the newest model or version of each tool, as its release notes give it: the other recent models, the other lines still maintained (Python 3.14, .NET 10, Node.js 24) and the next preview. For another tool, they are the names with a number that its news announces ("Introducing Kling 4.5 Preview"), which can be the models of others that it offers. The list of tools shows it too. The agents, assistants and products of a tool (Claude Code, Codex, Gemini Spark) are under its models, each with a link to the last piece of news that names it, when there is one in the last 6 months.
+**Companies** shows the company behind each tool: the price of its share now, with its lowest and highest of the day and of the last 12 months (or since its listing), its CEO and since when, the news of the last 6 months about a change of CEO and its listing on the stock market, and its acquisitions of the last 18 months. The price is read again every minute while this page is open; the rest, every 6 hours. The prices come from Yahoo Finance, the CEO from Wikidata (or from the press when Wikidata is late) and the news from Google News, chosen by their titles: open them to check.
 While the app runs, the page reads every tool again by itself when its last update is an hour old: at the start of the app, then every hour (at once when the computer wakes up). The footer gives the day and time of the last update.
 The page reloads by itself when it is built again (a tool added elsewhere, `node build.mjs`) and when the app starts again.
 When the code of the app changes (an update with `git pull`), the app starts again by itself.
@@ -43,9 +44,12 @@ node tools.mjs help
 - `--github owner/repo`: the releases of a GitHub repository.
 - `--feed <address>`: a feed (RSS or Atom), read through Feedly, with its pictures.
 - `--agent <name>`: an agent or assistant of the tool (several times for several); the page has a field for them too.
+- `--company <name>`: the company behind the tool, when it has another name (Microsoft for .NET). Without it, the tool is taken for a company when Wikidata knows one with its name.
 - `--color #RRGGBB` and `--logo picture.png` are optional: without a logo, the page shows the initial of the tool.
 
 Then run `node build.mjs` again.
+
+In `tools.json`, `"company"` can also give the `"wikidata"` number of the company, the symbol of its share (`"stock": "GOOGL"`) and its names in the press (`"news": ["Google", "Alphabet"]`).
 
 The tools followed are the union of two files:
 

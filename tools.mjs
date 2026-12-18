@@ -7,7 +7,7 @@ import { findTool, makeTool, readTools, removedTools, saveTools } from './tools-
 const HELP = `Release Tracker: the tools it follows
 
   node tools.mjs list
-  node tools.mjs add "<name>" [--feed <address>]... [--github <owner/repo>]... [--agent <name>]... [--color <#hex>] [--logo <picture.png>]
+  node tools.mjs add "<name>" [--feed <address>]... [--github <owner/repo>]... [--agent <name>]... [--company <name>] [--color <#hex>] [--logo <picture.png>]
   node tools.mjs remove "<name or id>"
   node tools.mjs restore "<name or id>"
 
@@ -15,9 +15,11 @@ const HELP = `Release Tracker: the tools it follows
   --feed     a feed (RSS or Atom) of the tool, read through Feedly: its articles, with their pictures
   --github   a GitHub repository: its releases
   --agent    an agent or assistant of the tool, shown with its last piece of news
+  --company  the company behind the tool, when it has another name (Microsoft for .NET)
   --color    the color of the tool on the page (one is picked otherwise)
   --logo     a square PNG picture; without one, the page shows the initial of the tool
 
+Without --feed and --github, the page follows the articles of the press about the tool (Google News).
 Then run node build.mjs to rebuild the page.
 
 Examples:
@@ -44,6 +46,7 @@ if (command === 'list') {
     if (option === '--feed') options.feeds.push(value);
     else if (option === '--github') options.repos.push(value);
     else if (option === '--agent') options.agents.push(value);
+    else if (option === '--company') options.company = value;
     else if (option === '--color') options.color = value;
     else if (option === '--logo') logo = value;
     else fail(`Unknown option: ${option}`);

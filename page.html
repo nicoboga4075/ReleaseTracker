@@ -129,6 +129,27 @@ main { min-width: 0; padding: 16px 24px 40px 28px; }
 #cards dd { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
 .chip { padding: 2px 10px; border-radius: 4px; background: var(--button); font-weight: 500; text-decoration: none; white-space: nowrap; }
 .chip:hover { background: var(--hover); }
+/* Companies: one card per company, with its share, its CEO and its news */
+#companies-view > p { color: var(--muted); max-width: 70ch; }
+#company-cards { list-style: none; margin: 18px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr)); gap: 16px; align-items: start; }
+#company-cards > li { padding: 18px 20px 20px 24px; background: var(--card); border-radius: 8px; box-shadow: inset 4px 0 var(--tool); }
+.who small { font-size: 13px; font-weight: 400; color: var(--muted); }
+#company-cards h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-top: 14px; font-size: 30px; line-height: 1.15; font-weight: 600; font-variant-numeric: tabular-nums; }
+#company-cards h3.none { font-size: 18px; }
+#company-cards h3 span { font-size: 15px; font-weight: 500; }
+.up { color: var(--good); }
+.down { color: var(--bad); }
+.range { display: grid; grid-template-columns: 1fr auto; gap: 5px 12px; margin-top: 14px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.range b { grid-column: 1 / -1; font-weight: 500; color: var(--muted); }
+.range i { grid-column: 1 / -1; position: relative; height: 4px; border-radius: 2px; background: var(--line); }
+.range i::after { content: ''; position: absolute; left: var(--at); top: -4px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--pop); }
+#company-cards h4 { margin: 18px 0 0; font-size: 13px; font-weight: 500; color: var(--muted); }
+#company-cards h4 + p { margin-top: 2px; font-weight: 500; }
+#company-cards h4 + p small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); }
+#company-cards ul { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 8px; }
+#company-cards ul a { display: block; font-size: 14px; line-height: 1.4; text-decoration: none; overflow-wrap: anywhere; }
+#company-cards ul a:hover { text-decoration: underline; }
+#company-cards ul small { font-size: 12px; color: var(--muted); }
 .tools { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .search { flex: 1 1 260px; display: flex; align-items: center; gap: 10px; height: 42px; padding: 0 14px; background: var(--side); border: 1.5px solid var(--line); border-radius: 4px; }
 .search:focus-within { border-color: var(--signal); }
@@ -228,11 +249,17 @@ footer svg.i { width: 16px; height: 16px; }
   <nav class="views" aria-label="Pages">
     <a href="#news"><svg class="i" aria-hidden="true"><use href="#i-news"/></svg>News</a>
     <a href="#models"><svg class="i" aria-hidden="true"><use href="#i-bot"/></svg>Models, agents and versions</a>
+    <a href="#companies"><svg class="i" aria-hidden="true"><use href="#i-building"/></svg>Companies</a>
   </nav>
   <div id="failed"></div>
   <section id="models-view" aria-label="Models, agents and versions" hidden>
     <p>The newest model or version of each tool, as its own release notes give it, and its agents, assistants and products in the news of the last 6 months. Click one to read its notes.</p>
     <ul id="cards"></ul>
+  </section>
+  <section id="companies-view" aria-label="Companies" hidden>
+    <p>The company behind each tool: the price of its share, with its lowest and highest, its CEO, its acquisitions and its listing on the stock market. The news of the last 6 months (18 for the acquisitions) is chosen by its titles: open it to check. Prices via <a href="https://finance.yahoo.com">Yahoo Finance</a>, CEOs via <a href="https://www.wikidata.org">Wikidata</a>, news via <a href="https://news.google.com">Google News</a>.</p>
+    <ul id="company-cards"></ul>
+    <p id="no-company" hidden>No company is known for the tools chosen.</p>
   </section>
   <div id="news-view">
   <div class="tools">
@@ -263,8 +290,9 @@ footer svg.i { width: 16px; height: 16px; }
       <div class="row"><input id="feed" name="feed" type="url" placeholder="https://nodejs.org/en/feed/blog.xml" autocomplete="off" spellcheck="false"><button class="button find" type="button" data-find="feed"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg>Find on Feedly</button></div>
       <ul class="suggest" id="feed-found" aria-live="polite"></ul>
     </div>
-    <p class="hint">Give the repository, the feed, or both.</p>
+    <p class="hint">Give the repository, the feed, or both. With neither, the page follows the articles of the press about it.</p>
     <label>Its agents and assistants, only if you want to give them yourself (separated by commas)<input name="agents" placeholder="Claude Code, Cowork" autocomplete="off" spellcheck="false"></label>
+    <label>Its company, only if it has another name<input name="company" maxlength="60" placeholder="Microsoft" autocomplete="off" spellcheck="false"></label>
     <button class="button primary" type="submit"><svg class="i" aria-hidden="true"><use href="#i-add"/></svg>Add the tool</button>
   </form>
   <output id="work"></output>
@@ -431,7 +459,7 @@ function show(keep) {
       });
       const image = images.length > 1 ? el('span', { className: 'logos' }, ...images) : images[0];
       // An article names its site (testingcatalog.com, newsia.fr) and the minutes it takes to read
-      const site = ['article', 'upcoming'].includes(e.type) ? new URL(e.url).hostname.replace(/^www\./, '') : '';
+      const site = ['article', 'upcoming'].includes(e.type) ? e.site || new URL(e.url).hostname.replace(/^www\./, '') : '';
       const details = [site && el('small', { textContent: site, title: site }), e.read && el('small', { textContent: `${e.read} min read` })].filter(Boolean);
       const label = details.length ? el('span', {}, name, ...details) : name;
       const row = el('li', { className: `t-${e.tool}` }, image, el('h3', {}, el('a', { href: e.url, target: '_blank', rel: 'noopener', textContent: e.title })), el('span', { className: `tag ${id}` }, icon(glyph), label));
@@ -446,6 +474,7 @@ function show(keep) {
   // Always shown, so that it does not move the other controls; it only works once a filter is set
   $('clear').disabled = !(state.tool.size || state.type.size || state.words.length || state.days !== ALL);
   showModels();
+  showCompanies();
 }
 // The Models page: the tools chosen on the left, or all of them
 const outOn = (v) => `Out on ${format(v.date, { day: 'numeric', month: 'short', year: 'numeric' })}`;
@@ -469,14 +498,70 @@ function modelCard(t) {
 function showModels() {
   $('cards').replaceChildren(...tools.filter((t) => !state.tool.size || state.tool.has(t.id)).map(modelCard));
 }
-// The page shown comes from the address (#models), so that a reload keeps it
+// The Companies page. The prices of the build give way to those of now, which the app reads while the page is open
+const prices = {};
+const longDay = (date) => {
+  // Wikidata may only know the year or the month
+  const parts = date.split('-').length;
+  return format(date, { year: 'numeric', ...(parts > 1 && { month: 'short' }), ...(parts > 2 && { day: 'numeric' }) });
+};
+const money = (value, currency) => new Intl.NumberFormat('en-GB', { style: 'currency', currency, currencyDisplay: 'code' }).format(value);
+function range(name, { low, high }, stock) {
+  const at = high > low ? Math.min(100, Math.max(0, ((stock.price - low) / (high - low)) * 100)) : 50;
+  const bar = el('i');
+  bar.style.setProperty('--at', `${at}%`);
+  return el('div', { className: 'range' }, el('b', { textContent: name }), bar, el('span', { textContent: `Lowest ${money(low, stock.currency)}` }), el('span', { textContent: `Highest ${money(high, stock.currency)}` }));
+}
+function shareOf(c) {
+  const stock = prices[c.symbol] ?? c.stock;
+  if (!stock) return [el('h3', { className: 'none', textContent: c.symbol ? 'The price of its share could not be read' : 'Not on the stock market' })];
+  const change = Number.isFinite(stock.change) ? [el('span', { className: stock.change < 0 ? 'down' : 'up', textContent: `${stock.change < 0 ? '−' : '+'}${Math.abs(stock.change).toFixed(2)}%`, title: 'Since the close of the day before' })] : [];
+  const time = new Date(stock.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const isNew = stock.listed && Date.parse(updated) - Date.parse(stock.listed) < 365 * DAY;
+  return [
+    el('h3', {}, money(stock.price, stock.currency), ...change),
+    el('p', { className: 'when' }, `${stock.market}, `, el('a', { href: `https://finance.yahoo.com/quote/${encodeURIComponent(stock.symbol)}`, target: '_blank', rel: 'noopener', textContent: stock.symbol }), `. Price on ${time}`),
+    ...(stock.day ? [range('Last trading day', stock.day, stock)] : []),
+    ...(stock.year ? [range(isNew ? `Since its listing on ${longDay(stock.listed)}` : 'Last 12 months', stock.year, stock)] : []),
+  ];
+}
+const EVENTS = { ceo: 'Change of CEO', acquisition: 'Acquisitions', listing: 'Listing on the stock market', about: 'Its CEO in the news' };
+function companyCard(t) {
+  const c = t.company;
+  const card = el('li', { className: `t-${t.id}` }, el('div', { className: 'who' }, logo(t), el('span', { textContent: c.name }), ...(c.name === t.name ? [] : [el('small', { textContent: t.name })])), ...shareOf(c));
+  if (c.ceo) {
+    const details = [c.ceo.since && `since ${longDay(c.ceo.since)}`, c.ceo.before && `after ${c.ceo.before}`, c.ceo.press && 'as the press says'].filter(Boolean).join(', ');
+    card.append(el('h4', { textContent: 'CEO' }), el('p', {}, el('a', { href: c.ceo.url, target: '_blank', rel: 'noopener', textContent: c.ceo.name }), el('small', { textContent: details })));
+  }
+  for (const [kind, name] of Object.entries(EVENTS)) {
+    const list = (c.events ?? []).filter((e) => e.kind === kind);
+    if (list.length) card.append(el('h4', { textContent: name }), el('ul', {}, ...list.map((e) => el('li', {}, el('a', { href: e.url, target: '_blank', rel: 'noopener', textContent: e.title }), el('small', { textContent: `${longDay(e.date)}, ${e.site}` })))));
+  }
+  return card;
+}
+function showCompanies() {
+  const shown = tools.filter((t) => t.company?.name && (!state.tool.size || state.tool.has(t.id)));
+  $('company-cards').replaceChildren(...shown.map(companyCard));
+  $('no-company').hidden = shown.length > 0;
+}
+async function readPrices() {
+  if (location.hash !== '#companies' || document.hidden) return;
+  const answer = await fetch('/api/prices').then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+  if (!answer.prices) return;
+  Object.assign(prices, answer.prices);
+  // A link reached with the keyboard keeps its place
+  if (!$('company-cards').contains(document.activeElement)) showCompanies();
+}
+setInterval(readPrices, 60_000);
+document.addEventListener('visibilitychange', readPrices);
+// The page shown comes from the address (#models, #companies), so that a reload keeps it
 function showView() {
-  const models = location.hash === '#models';
-  $('models-view').hidden = !models;
-  $('news-view').hidden = models;
-  $('types').hidden = models;
-  $('types-title').hidden = models;
-  for (const a of document.querySelectorAll('.views a')) a.setAttribute('aria-current', String(a.hash === (models ? '#models' : '#news') && 'page'));
+  const shown = ['#models', '#companies'].includes(location.hash) ? location.hash : '#news';
+  $('models-view').hidden = shown !== '#models';
+  $('companies-view').hidden = shown !== '#companies';
+  for (const id of ['news-view', 'types', 'types-title']) $(id).hidden = shown !== '#news';
+  for (const a of document.querySelectorAll('.views a')) a.setAttribute('aria-current', String(a.hash === shown && 'page'));
+  readPrices();
 }
 window.addEventListener('hashchange', showView);
 function clearFilters() {
@@ -610,7 +695,7 @@ $('add').onsubmit = (event) => {
     const missed = a.failed.length ? ` ${a.failed.join(' and ')} could not be read.` : '';
     return `${a.name} added with ${a.found} pieces of news.${missed}`;
   };
-  change(`Reading the news of ${form.name.trim()}: it can take a minute…`, () => ask('POST', '/api/tools', { name: form.name, repos: [form.repo], feeds: [form.feed], agents: form.agents.split(',') }), done);
+  change(`Reading the news of ${form.name.trim()}: it can take a minute…`, () => ask('POST', '/api/tools', { name: form.name, repos: [form.repo], feeds: [form.feed], agents: form.agents.split(','), company: form.company }), done);
 };
 // The buttons that change the tools show only when the app answers
 // The page listens to the app: it reloads itself when the page was built again (a tool added
