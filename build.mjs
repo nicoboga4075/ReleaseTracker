@@ -315,6 +315,42 @@ function logoOf(logo, logoUrl) {
   return isAddress(logoUrl) ? logoUrl : null;
 }
 
+// For a tool without a feed (Le Chat): the models that its company releases, as the titles of the press tell it
+// ("Mistral launches Mistral Large 4" gives Large 4). Two sites must name a model. Searched every 6 hours
+const RELEASES = String.raw`(?:releases|publicly releases|launches|introduces|unveils|debuts|open-sources)`;
+async function pressModelsOf({ id, name, company, sources }) {
+  if (sources.some((s) => s.type !== 'press')) return undefined;
+  const known = lastBuild.tools.find((t) => t.id === id)?.pressModels;
+  const maker = (company?.name ?? name).replace(/ AI$/, '');
+  if (known?.maker === maker && now - new Date(known.at) < 6 * 36e5) return known;
+  try {
+    // Google News gives at most 100 titles, not all of them: a second search finds others
+    const lists = await Promise.all([`intitle:"${maker}" (model OR models OR LLM) (launches OR releases OR introduces OR unveils)`, `intitle:"${maker} AI" model`].map((words) => search(words, rss)));
+    return { at: now.toISOString(), maker, models: modelsInPress(lists.flat(), maker) };
+  } catch (error) {
+    console.error(`${name}, the models named in the press: ${error.message}`);
+    return known;
+  }
+}
+function modelsInPress(list, maker) {
+  const own = maker.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
+  const tells = new RegExp(String.raw`(?<![\p{L}])${own}(?: AI)? ${RELEASES} (.+)`, 'iu');
+  const numbered = new RegExp(String.raw`(?<![\p{L}\p{N}-])((?:\p{Lu}[\p{L}]+ ){1,2})(\d{1,2}(?:\.\d{1,2})?)(?![\p{L}\p{N}%]|[.,:/-]\d)`, 'gu');
+  const common = new Set(list.flatMap((e) => e.title.match(/(?<![\p{L}\p{N}])\p{Ll}[\p{L}\p{N}]*/gu) ?? []));
+  const found = new Map();
+  for (const e of [...list].sort((a, b) => a.date.localeCompare(b.date))) {
+    for (const m of (tells.exec(e.title)?.[1] ?? '').matchAll(numbered)) {
+      const words = m[1].trim().split(' ');
+      while (words.length && (words[0].toLowerCase() === maker.toLowerCase() || common.has(words[0].toLowerCase()))) words.shift();
+      if (!words.length) continue;
+      const model = `${words.join(' ')} ${m[2]}`;
+      const same = found.get(model) ?? { name: model, date: e.date, url: e.url, sites: new Set() };
+      found.set(model, { ...same, sites: same.sites.add(e.site) });
+    }
+  }
+  return [...found.values()].filter((m) => m.sites.size > 1).map(({ name, date, url }) => ({ name, date, url }));
+}
+
 // The agents of a tool that the press names: searched once a day
 const pageText = async (url) => text(withoutCode(await (await get(url)).text()));
 async function pressOf({ id, name }) {
@@ -363,8 +399,8 @@ const results = await Promise.all(TOOLS.map(async ({ sources, logo, logoUrl, age
       failed.push({ name: source.name, url: source.url });
     }
   }
-  const [press, company] = await Promise.all([pressOf(tool), companyFor({ ...tool, company: given })]);
-  return { tool: { ...tool, logo: logoOf(logo, logoUrl), failed, press, company }, entries: [...found.values()] };
+  const [press, company, pressModels] = await Promise.all([pressOf(tool), companyFor({ ...tool, company: given }), pressModelsOf({ ...tool, sources, company: given })]);
+  return { tool: { ...tool, logo: logoOf(logo, logoUrl), failed, press, company, pressModels }, entries: [...found.values()] };
 }));
 // The part of a page between its first <tag and its last </tag>
 function inside(html, tag) {
@@ -478,6 +514,30 @@ function announcedOf(list) {
   return newestOf([...first.values()]);
 }
 
+// The models that the news of a tool calls models (Nemotron 3.5 Decision, of Nvidia): a name with a number in a title, said with
+// "fine-tune", "model" or "LLM" in the same title or in the same sentence of its summary. The name of the tool and the words
+// that its news also writes in lower case are not part of it: "Fine-Tune NVIDIA Nemotron 3.5 Decision" gives Nemotron 3.5 Decision
+const IN_TITLE = String.raw`(?<![\p{L}\p{N}-])((?:\p{Lu}[\p{L}\p{N}]*[ -]){1,3})(\d{1,2}(?:\.\d{1,2})?)(?![\p{L}\p{N}%]|[.,:/]\d)(${WORD}${WORD})`;
+const MODEL_WORDS = /(?<![\p{L}])(?:fine-?tun\w*|post-?train\w*|pre-?train\w*|model weights|checkpoints?|(?:open|language|reasoning|foundation|frontier|vision|world|embedding|speech|video generation|diffusion|AI) models?|LLMs?|SLMs?)(?![\p{L}])/iu;
+function calledModels(list, tool) {
+  const common = new Set(list.flatMap((e) => `${e.title} ${e.summary ?? ''}`.match(/(?<![\p{L}\p{N}])\p{Ll}[\p{L}\p{N}]*/gu) ?? []));
+  const own = new Set(tool.toLowerCase().split(/\s+/));
+  const first = new Map();
+  for (const e of [...list].reverse()) {
+    for (const m of e.title.matchAll(new RegExp(IN_TITLE, 'gu'))) {
+      const words = m[1].split(/[ -]/).filter(Boolean);
+      while (words.length && (own.has(words[0].toLowerCase()) || common.has(words[0].toLowerCase()))) words.shift();
+      if (!words.length || words.some((w) => /^model$/i.test(w))) continue;
+      const name = `${words.join(' ')} ${m[2]}${m[3]}`;
+      const sentence = (e.summary ?? '').split(/(?<=[.!?])\s/).find((s) => s.includes(name)) ?? '';
+      if (!MODEL_WORDS.test(e.title) && !MODEL_WORDS.test(sentence)) continue;
+      if (!first.has(name)) first.set(name, { name, date: e.date, url: e.url });
+      first.get(name).seen = e.date;
+    }
+  }
+  return newestOf([...first.values()]);
+}
+
 // The versions of a tool from its releases: the newest stable one, the newest of the other lines
 // released in the last 3 months, and a preview newer than the stable one
 // The first number with a dot in a title (3.15.3, 11.0.1), at most three parts, read character by character
@@ -505,7 +565,7 @@ function versionIn(title) {
   }
   return null;
 }
-const PREVIEW = /^[-.]?(alpha|beta|preview|rc|a|b)/i;
+const PREVIEW = /^[-.]?(alpha|beta|preview|rc|a|b)|[-.]rc\.?\d/i;
 const LINE_DAYS = 91;
 const newer = (a, b) => a.parts[0] - b.parts[0] || a.parts[1] - b.parts[1] || a.parts[2] - b.parts[2] || a.date.localeCompare(b.date);
 function release(e) {
@@ -524,7 +584,9 @@ function release(e) {
 function releasesOf(list) {
   const all = list.map(release).filter(Boolean);
   const counts = new Map();
-  for (const r of all) counts.set(r.prefix, (counts.get(r.prefix) ?? 0) + 1);
+  // A repository can number two things (Megatron Core 0.21.0, and 26.09-alpha.rc3): the one with the most stable releases
+  const finished = all.filter((r) => !r.pre);
+  for (const r of finished.length ? finished : all) counts.set(r.prefix, (counts.get(r.prefix) ?? 0) + 1);
   const prefix = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
   const mine = all.filter((r) => r.prefix === prefix).sort((a, b) => newer(b, a));
   const stable = mine.filter((r) => !r.pre);
@@ -539,18 +601,25 @@ function releasesOf(list) {
   const others = [...lines.values()].filter((r) => r !== latest && r.date >= since).slice(0, 3);
   const preview = mine.find((r) => r.pre && newer(r, latest) > 0);
   const show = (r) => r && { name: r.name, date: r.date, url: r.url };
-  return { kind: 'releases', latest: show(latest), others: others.map(show), preview: show(preview) };
+  return { kind: 'releases', product: latest.prefix.trim(), latest: show(latest), others: others.map(show), preview: show(preview) };
 }
+// What has this version, without the name of the tool: Megatron Core 0.21.0 for "NVIDIA Megatron Core 0.21.0"
+const productName = ({ product, latest }, tool) => [...product.split(' ').filter((w) => /^\p{Lu}/u.test(w) && !/^(?:v|version|release)$/i.test(w) && w.toLowerCase() !== tool.toLowerCase()), latest.name].join(' ');
 // The other models: the newest of each family, named in a piece of news of the last 6 months
 const MODEL_DAYS = 183;
-function versionsOf(id) {
+function versionsOf({ id, name, pressModels }) {
   const own = entries.filter((e) => e.tool === id);
   const models = modelsOf(own.filter((e) => e.type === 'model'));
   const since = new Date(now - MODEL_DAYS * 864e5).toISOString().slice(0, 10);
   const show = ({ name, date, url }) => ({ name, date, url });
   if (models.length) return { kind: 'models', latest: show(models[0]), others: models.slice(1).filter((m) => m.seen >= since).map(show) };
   const releases = releasesOf(own.filter((e) => ['update', 'security', 'beta'].includes(e.type)));
+  // Its models in its news come first, with its newest version beside them
+  const called = calledModels(own.filter((e) => e.date >= since && e.type !== 'retired'), name);
+  if (called.length) return { kind: 'models', latest: show(called[0]), others: called.slice(1).filter((m) => m.seen >= since).map(show), version: releases && { ...releases.latest, name: productName(releases, name) } };
   if (releases) return releases;
+  const told = newestOf(pressModels?.models ?? []);
+  if (told.length) return { kind: 'announced', latest: told[0], others: told.slice(1, 9) };
   const announced = announcedOf(own.filter((e) => e.date >= since && e.type !== 'retired'));
   return announced.length ? { kind: 'announced', latest: show(announced[0]), others: announced.slice(1, 9).map(show) } : null;
 }
@@ -580,7 +649,7 @@ function agentsOf({ id, name: toolName, agents = [] }, press) {
   }).filter(Boolean);
   return [...inNews, ...inPress].sort((a, b) => b.date.localeCompare(a.date));
 }
-const tools = results.map((r, i) => ({ ...r.tool, versions: versionsOf(r.tool.id), agents: agentsOf(TOOLS[i], r.tool.press) }));
+const tools = results.map((r, i) => ({ ...r.tool, versions: versionsOf(r.tool), agents: agentsOf(TOOLS[i], r.tool.press) }));
 
 const icons = new URL('./assets/icons/', import.meta.url);
 const symbols = await Promise.all((await readdir(icons)).filter((f) => f.endsWith('.svg')).map(async (file) => {

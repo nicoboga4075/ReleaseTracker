@@ -491,6 +491,7 @@ function modelCard(t) {
   const rows = [];
   if (v?.others.length) rows.push(el('dt', { textContent: KINDS[v.kind][1] }), el('dd', {}, ...v.others.map((o) => away(o, 'chip'))));
   if (v?.preview) rows.push(el('dt', { textContent: 'Coming next' }), el('dd', {}, away(v.preview, 'chip')));
+  if (v?.version) rows.push(el('dt', { textContent: 'Newest version' }), el('dd', {}, away(v.version, 'chip')));
   if (agents.length) rows.push(el('dt', { textContent: 'Agents and products' }), el('dd', {}, ...agents.map(agentChip)));
   if (rows.length) card.append(el('dl', {}, ...rows));
   return card;
