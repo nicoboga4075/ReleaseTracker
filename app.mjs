@@ -278,22 +278,23 @@ function showPages(res) {
   return send(res, 200, { shown: pages.size });
 }
 
+async function listTools(res, tools) {
+  const own = new Set((await asideTools()).map((t) => t.id));
+  const removed = (await removedTools()).map(({ id, name, logo, logoUrl }) => ({ id, name, logo: logo ? `logos/${logo}` : logoUrl, own: own.has(id) }));
+  return send(res, 200, { tools: tools.map(fieldsOf), removed });
+}
+
+const SEARCHES = { feeds: searchFeeds, names: searchNames };
 async function api(req, res) {
   if (req.method !== 'GET' && !fromPage(req)) return send(res, 403, { error: 'Only the Release Tracker page can change the tools.' });
   if (req.method === 'GET' && req.url === '/api/status') return send(res, 200, { app: 'release-tracker', built: await builtAt() });
   if (req.method === 'GET' && req.url === '/api/prices') return send(res, 200, { prices: await readPrices() });
   if (req.method === 'GET' && req.url === '/api/events') return events(req, res);
   if (req.method === 'POST' && req.url === '/api/show') return showPages(res);
-  const search = req.method === 'GET' && /^\/api\/feeds\?q=([^&]{1,200})$/.exec(req.url);
-  if (search) return searchFeeds(res, search[1]);
-  const typed = req.method === 'GET' && /^\/api\/names\?q=([^&]{1,200})$/.exec(req.url);
-  if (typed) return searchNames(res, typed[1]);
+  const search = req.method === 'GET' && /^\/api\/(feeds|names)\?q=([^&]{1,200})$/.exec(req.url);
+  if (search) return SEARCHES[search[1]](res, search[2]);
   const tools = await readTools();
-  if (req.method === 'GET' && req.url === '/api/tools') {
-    const own = new Set((await asideTools()).map((t) => t.id));
-    const removed = (await removedTools()).map(({ id, name, logo, logoUrl }) => ({ id, name, logo: logo ? `logos/${logo}` : logoUrl, own: own.has(id) }));
-    return send(res, 200, { tools: tools.map(fieldsOf), removed });
-  }
+  if (req.method === 'GET' && req.url === '/api/tools') return listTools(res, tools);
   if (busy) return send(res, 409, { error: 'The page is being updated: try again in a moment.' });
   busy = true;
   try {

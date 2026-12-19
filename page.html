@@ -218,8 +218,8 @@ main { min-width: 0; padding: 16px 24px 40px 28px; }
 .search input::placeholder { color: var(--muted); opacity: 1; }
 #filters .search, #manager .search { height: 36px; margin: 0 14px 10px; padding: 0 10px; background: var(--card); font-size: 14px; }
 #manager .search { margin: 14px 0 0; }
-#no-followed { margin: 10px 0 0; font-size: 14px; color: var(--muted); }
-#no-tool { margin: 0; padding: 4px 14px; font-size: 14px; color: var(--muted); }
+#no-followed { display: block; margin: 10px 0 0; font-size: 14px; color: var(--muted); }
+#no-tool { display: block; margin: 0; padding: 4px 14px; font-size: 14px; color: var(--muted); }
 .period { display: flex; align-items: center; margin: 0; border: 0; background: var(--button); border-radius: 4px; padding: 3px; }
 .period svg { margin: 0 4px 0 7px; color: var(--muted); }
 .period label { position: relative; }
@@ -324,7 +324,7 @@ footer svg.i { width: 16px; height: 16px; }
   <h2><svg class="i" aria-hidden="true"><use href="#i-apps"/></svg>Tools<button id="manage" class="icon-button" type="button" hidden title="Add or remove a tool" aria-label="Add or remove a tool"><svg class="i" aria-hidden="true"><use href="#i-settings"/></svg></button></h2>
   <label class="search"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><input id="find-tool" type="search" placeholder="Find a tool" aria-label="Find a tool" autocomplete="off" spellcheck="false"></label>
   <div id="tools" class="group"></div>
-  <p id="no-tool" role="status" hidden>No tool has this name.</p>
+  <output id="no-tool" hidden>No tool has this name.</output>
   <h2 id="types-title"><svg class="i" aria-hidden="true"><use href="#i-filter"/></svg>Kind of news</h2>
   <div id="types" class="group"></div>
   </div>
@@ -361,7 +361,7 @@ footer svg.i { width: 16px; height: 16px; }
 <dialog id="manager" aria-labelledby="manager-title">
   <div class="dialog-head"><h2 id="manager-title"><svg class="i" aria-hidden="true"><use href="#i-apps"/></svg>My tools</h2><button class="icon-button" type="button" id="close" title="Close" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-dismiss"/></svg></button></div>
   <label class="search"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><input id="find-followed" type="search" placeholder="Find a tool" aria-label="Find a tool in this list" autocomplete="off" spellcheck="false"></label>
-  <p id="no-followed" role="status" hidden>No tool has this name.</p>
+  <output id="no-followed" hidden>No tool has this name.</output>
   <ul id="followed"></ul>
   <form id="add" novalidate>
     <h3 id="form-title">Add a tool</h3>
@@ -385,7 +385,7 @@ footer svg.i { width: 16px; height: 16px; }
     <details id="options">
       <summary>More options <span class="need">Optional</span></summary>
       <label>Its agents and assistants, separated by commas: the page finds most of them by itself<input name="agents" placeholder="Claude Code, Cowork" autocomplete="off" spellcheck="false"></label>
-      <label>Its company, only if it has another name<input name="company" maxlength="60" placeholder="Microsoft" autocomplete="off" spellcheck="false"></label>
+      <label>Its company: leave it empty when the tool has the same name<input name="company" maxlength="60" placeholder="Microsoft" autocomplete="off" spellcheck="false"></label>
       <div class="pair">
         <div class="field">
           <label class="name" for="siren">SIREN or SIRET</label>

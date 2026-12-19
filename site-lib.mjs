@@ -150,7 +150,19 @@ export async function discover({ name, siren, company, site }) {
 
 // For a company whose site cannot be read (ChapsVision), what its page of Wikipedia gives: the products and the subsidiaries
 // of its box, and the product that a sentence calls its own ("Sa plateforme ArgonOS")
-const BOX = /^\s*\|\s*(?:produits?|products?|filiales?|subsidiaries|subsid)\s*=(.*(?:\n(?!\s*(?:\||\}\})).*)*)/gim;
+const BOX = /^\|\s*(?:produits?|products?|filiales?|subsidiaries|subsid)\s*=/i;
+function boxesOf(wiki) {
+  const boxes = [];
+  let isInside = false;
+  for (const line of wiki.split('\n').map((l) => l.trim())) {
+    const field = BOX.exec(line)?.[0];
+    // A field goes on until the next one, or the end of the box
+    isInside = Boolean(field) || (isInside && !line.startsWith('|') && !line.startsWith('}}'));
+    if (field) boxes.push(line.slice(field.length));
+    else if (isInside) boxes.push(line);
+  }
+  return boxes;
+}
 const ITS = /(?<!\p{L})(?:sa|son|its) (?:plateforme|logiciel|solution|application|platform|software) (\p{Lu}[\p{L}\p{N}]+)/giu;
 export async function productsOfWikipedia(name) {
   for (const language of ['fr', 'en']) {
@@ -161,7 +173,7 @@ export async function productsOfWikipedia(name) {
     // A wind or a game is not a company
     if (!/\{\{\s*infobox (?:entreprise|société|company)/i.test(wiki)) continue;
     const said = [...wiki.matchAll(ITS)].map((m) => m[1]).filter((product) => /^\p{Lu}/u.test(product));
-    const boxed = [...wiki.matchAll(BOX)].flatMap((m) => m[1].split(/<br\s*\/?>|[\n*,{}|]/)).map(textOf).filter((product) => product.length > 2 && isName(product));
+    const boxed = boxesOf(wiki).flatMap((line) => line.split(/<br\s*\/?>|[*,{}|]/)).map(textOf).filter((product) => product.length > 2 && isName(product));
     const url = `https://${language}.wikipedia.org/wiki/${encodeURIComponent(page.title.replaceAll(' ', '_'))}`;
     const list = [...new Set([...said, ...boxed])].slice(0, 15).map((product) => ({ name: product, url }));
     if (list.length) return list;
@@ -199,7 +211,7 @@ export async function productsOfSite(site, tool) {
   const found = new Map();
   for (const { words, url } of pages.flatMap((p) => linksOf(p.html, p.url))) {
     const name = words.replace(INVITES, '');
-    const last = url.pathname.split('/').filter(Boolean).at(-1) ?? '';
+    const last = url.pathname.split('/').findLast(Boolean) ?? '';
     if (ASIDE.test(last)) continue;
     const isInvited = name !== words || withoutInitials(name).trim().includes(' ');
     // Mobi-Survey 2 is at /mobi-survey/
@@ -207,8 +219,9 @@ export async function productsOfSite(site, tool) {
     if (isInvited && isPage && isName(name) && isOwn(withoutInitials(name)) && isOther(name) && !found.has(compact(last))) found.set(compact(last), { name, url: url.href });
   }
   const headings = pages.flatMap((p) => [...p.html.matchAll(/<h[1-6][\s>]([\s\S]*?)<\/h[1-6]>/g)].map((m) => ({ words: textOf(`<${m[1]}`), url: p.url })));
-  for (const { name } of [...found.values()]) {
-    const more = new RegExp(String.raw`(?<![\p{L}\p{N}])${name.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)} \p{Lu}[\p{L}\p{N}]+`, 'gu');
+  const names = [...found.values()].map((p) => p.name.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`));
+  for (const name of names) {
+    const more = new RegExp(String.raw`(?<![\p{L}\p{N}])${name} \p{Lu}[\p{L}\p{N}]+`, 'gu');
     const seen = Map.groupBy(headings.flatMap((h) => (h.words.match(more) ?? []).map((product) => ({ product, url: h.url }))), (h) => h.product);
     for (const [product, list] of seen) if (list.length > 1) found.set(compact(product), { name: product, url: list[0].url });
   }

@@ -142,9 +142,10 @@ function checkAgents(agents) {
   if (named.length > 12 || named.some((a) => a.length > 40)) throw new Error('Give at most 12 agents or assistants, of 40 characters at most.');
   return named;
 }
-function checkCompany(company) {
+// A company with the name of its tool says nothing more: it counts as none
+function checkCompany(company, name) {
   if (company.trim().length > 60) throw new Error('Give a shorter name of company: 60 characters at most.');
-  return company.trim();
+  return compact(company) === compact(name) ? '' : company.trim();
 }
 
 // The DUNS number of its company, that only Dun & Bradstreet gives: nine digits, often written 12-345-6789
@@ -230,9 +231,9 @@ export function editTool(tools, id, { name = '', repo = '', feed = '', agents = 
   setOrDelete(tool, 'agents', named.length ? named : null);
   setOrDelete(tool, 'siren', checkSiren(siren));
   setOrDelete(tool, 'duns', checkDuns(duns));
-  const maker = checkCompany(company);
+  const maker = checkCompany(company, tool.name);
   // The same company keeps its Wikidata number and its share
-  if (maker !== (old.company?.name ?? '')) setOrDelete(tool, 'company', maker ? { name: maker } : null);
+  if (company.trim() !== (old.company?.name ?? '')) setOrDelete(tool, 'company', maker ? { name: maker } : null);
   return tool;
 }
 
@@ -251,7 +252,7 @@ export function makeTool(tools, { name: given = '', feeds = [], repos = [], agen
   if (!tool.sources.length) tool.sources.push(pressSource(name));
   const named = checkAgents(agents);
   if (named.length) tool.agents = named;
-  const maker = checkCompany(company);
+  const maker = checkCompany(company, name);
   if (maker) tool.company = { name: maker };
   setOrDelete(tool, 'siren', checkSiren(siren));
   setOrDelete(tool, 'duns', checkDuns(duns));
