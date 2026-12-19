@@ -219,11 +219,13 @@ async function rss(feed) {
 
 // The articles of the press whose title has this name, for a tool without a feed; their pages are behind
 // Google News, so their reading time is not known (0)
+const pressKept = new Set();
 async function press(name, tool) {
   const articles = await search(`intitle:"${name}"`, rss).catch((error) => {
     // Refused for now: those of the last build
     const kept = lastBuild.entries.filter((e) => e.tool === tool.id && e.site);
     if (!kept.length) throw error;
+    pressKept.add(tool.id);
     return kept;
   });
   const inTitle = namedIn(name);
@@ -386,11 +388,21 @@ async function companyFor(tool) {
     return known;
   }
 }
+// The news of a tool in a build
+const newsIn = (build, id) => build.entries.filter((e) => e.tool === id || e.also?.includes(id)).map((e) => ({ ...e, tool: id, also: undefined }));
+// A source that could not be read (no Internet connection, a site that does not answer) loses nothing:
+// the news of the last build stay, with their pictures, until it answers again
+function keepLastNews(id, found) {
+  for (const e of newsIn(lastBuild, id)) {
+    const known = found.get(key(e));
+    if (known) known.image ??= e.image;
+    else found.set(key(e), e);
+  }
+}
 const results = await Promise.all(TOOLS.map(async ({ sources, logo, logoUrl, agents: _, company: given, ...tool }) => {
   const kept = only && !only.includes(tool.id) && last.tools.find((t) => t.id === tool.id);
   if (kept) {
-    const own = last.entries.filter((e) => e.tool === tool.id || e.also?.includes(tool.id)).map((e) => ({ ...e, tool: tool.id, also: undefined }));
-    return { tool: { ...kept, name: tool.name, color: tool.color }, entries: own };
+    return { tool: { ...kept, name: tool.name, color: tool.color }, entries: newsIn(last, tool.id) };
   }
   const found = new Map();
   const failed = [];
@@ -403,9 +415,15 @@ const results = await Promise.all(TOOLS.map(async ({ sources, logo, logoUrl, age
       failed.push({ name: source.name, url: source.url });
     }
   }
+  if (failed.length) keepLastNews(tool.id, found);
   const [press, company, pressModels] = await Promise.all([pressOf(tool), companyFor({ ...tool, company: given }), pressModelsOf({ ...tool, sources, company: given })]);
-  return { tool: { ...tool, logo: logoOf(logo, logoUrl), failed, press, company, pressModels }, entries: [...found.values()] };
+  return { tool: { ...tool, logo: logoOf(logo, logoUrl), failed, press, company, pressModels }, entries: [...found.values()], unread: failed.length + (pressKept.has(tool.id) ? 1 : 0) >= sources.length };
 }));
+// Nothing at all could be read: the page stays as it is, with the time of its last update, and the app tries again in 10 minutes
+if (!only && lastBuild.entries.length && results.length && results.every((r) => r.unread)) {
+  console.error('No source could be read: the page keeps its last news. Check the Internet connection.');
+  process.exit(1);
+}
 // The part of a page between its first <tag and its last </tag>
 function inside(html, tag) {
   const start = html.indexOf(`<${tag}`);

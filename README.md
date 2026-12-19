@@ -73,6 +73,7 @@ The gear next to **Tools** opens the list of all your tools. When this list is t
 ### Updates
 
 - **The news**: every tool is read again when the last update is an hour old, at the start of the app, then every hour, and soon after the computer wakes up. The footer gives the day and time of the last update.
+- **Without Internet**, or when a source does not answer, the page keeps its last news. When nothing can be read, the app tries again every 10 minutes.
 - **The page** reloads by itself when it is built again (a tool added elsewhere, `node build.mjs`) and when the app starts again.
 - **The app** starts again by itself when its code changes (an update with `git pull`).
 

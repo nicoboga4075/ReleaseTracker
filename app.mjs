@@ -142,10 +142,12 @@ function stop(res) {
 
 // Reads every tool again now, without waiting for the next hour
 async function updateNow(res) {
-  const { error, log } = await build();
-  if (!error) return send(res, 200, { updated: true });
+  const before = await builtAt().catch(() => 0);
+  const { log } = await build();
+  // One source that does not answer is an error of the build, but the page was built: it names this source
+  if (await builtAt().catch(() => 0) > before) return send(res, 200, { updated: true });
   console.error(log);
-  return send(res, 502, { error: 'The page could not be updated: try again later.' });
+  return send(res, 502, { error: 'No source could be read, the page keeps its last news: check the Internet connection.' });
 }
 
 function change(req, res, tools) {
