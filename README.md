@@ -10,7 +10,7 @@ One page with the latest versions, release notes and articles of the tools I fol
 npm run build
 ```
 
-It reads every source of `tools.json` and `tools.local.json` (below) and writes `dist/index.html` and `dist/feed.xml`. Node.js 20 or later, no package to install: `package.json` only holds the version and the commands, so `node build.mjs` does the same.
+It reads every source of `tools.json` and `tools.local.json` (below) and writes `dist/index.html` and `dist/feed.xml`. The page is made of `page.html`, its style `page.css` and its script `page.js`. Node.js 20 or later, no package to install: `package.json` only holds the version and the commands, so `node build.mjs` does the same.
 
 ## Open the page
 

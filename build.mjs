@@ -867,6 +867,8 @@ ${entries.slice(0, FEED_ENTRIES).map(feedEntry).join('\n')}
 const out = new URL('./dist/', import.meta.url);
 await mkdir(out, { recursive: true });
 for (const folder of ['fonts', 'logos']) await cp(new URL(`./assets/${folder}/`, import.meta.url), new URL(`${folder}/`, out), { recursive: true });
+// Its style and its script first: the pages open reload when index.html changes
+for (const file of ['page.css', 'page.js']) await cp(new URL(`./${file}`, import.meta.url), new URL(file, out));
 await writeFile(new URL('index.html', out), page);
 await writeFile(new URL('feed.xml', out), feed);
 await writeFile(new URL('data.json', out), json);

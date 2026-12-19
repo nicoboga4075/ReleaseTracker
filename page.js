@@ -1,0 +1,821 @@
+const data = JSON.parse(document.getElementById('data').textContent);
+const { updated } = data;
+const { tools } = data;
+const entries = [...data.entries];
+const TYPES = [
+  ['model', 'AI models', 'bot'], ['update', 'New and improved', 'sparkle'], ['beta', 'Beta or preview', 'beaker'],
+  ['security', 'Security fixes', 'shield_checkmark'], ['retired', 'Retired', 'prohibited'], ['article', 'Articles', 'news'],
+  ['upcoming', 'Coming soon', 'calendar_ltr'],
+];
+// What each kind of news holds, shown when the pointer rests on it
+const HINTS = { upcoming: 'The articles of TestingCatalog and NewsIA about what the companies prepare or test' };
+const PERIODS = [[30, '30 days'], [91, '3 months'], [183, '6 months'], [365, '1 year'], [0, 'All']];
+const START = 183;
+// Clear filters shows all the news, of every period
+const ALL = 0;
+const STEP = 60;
+const DAY = 864e5;
+const $ = (id) => document.getElementById(id);
+const state = { tool: new Set(), type: new Set(), days: START, words: [], shown: STEP };
+
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  svg.setAttribute('class', 'i');
+  svg.setAttribute('aria-hidden', 'true');
+  use.setAttribute('href', `#i-${name}`);
+  svg.append(use);
+  return svg;
+}
+// The logo of a tool, or its initial in its color when tools.json gives no picture
+// A logo from the web (the picture of the GitHub account, the icon of the feed) gives way to the initial if it cannot load
+function logo(tool) {
+  const initial = () => el('span', { className: `initial t-${tool.id}`, textContent: tool.name.replace(/[^\p{L}\p{N}]/gu, '').charAt(0).toUpperCase() });
+  if (!tool.logo) return initial();
+  const img = el('img', { src: tool.logo, alt: '', className: /^https:/.test(tool.logo) ? 'web' : '' });
+  img.onerror = () => img.replaceWith(initial());
+  return img;
+}
+const byId = Object.fromEntries(tools.map((t) => [t.id, t]));
+const typeById = Object.fromEntries(TYPES.map((t) => [t[0], t]));
+const format = (date, options) => new Date(date).toLocaleDateString('en-GB', { timeZone: 'UTC', ...options });
+const simple = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replaceAll('\u2011', '-');
+// The tools of a piece of news: its own, and the others that the same page is about
+const toolsOf = (e) => [e.tool, ...(e.also ?? [])];
+for (const e of entries) e.words = simple(`${toolsOf(e).map((id) => byId[id].name).join(' ')} ${e.title} ${e.summary}`);
+
+// What is new: the news of today and yesterday, and the models and versions out in the last 7 days
+const isWithin = (date, days) => date >= new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);
+const newBadge = (title) => el('span', { className: 'new', title }, icon('flash'), 'New');
+function picker(group, id, ...children) {
+  const n = el('span', { className: 'n' });
+  const small = group === 'tool' ? children.pop() : '';
+  const button = el('button', { type: 'button', className: group === 'type' ? `pick type ${id}` : `pick t-${id}` }, ...children, n, small);
+  button.setAttribute('aria-pressed', 'false');
+  button.onclick = () => {
+    if (!state[group].delete(id)) state[group].add(id);
+    show();
+  };
+  return { group, id, button, n };
+}
+const pickers = [
+  ...tools.map((t) => {
+    // Its newest model or version, or else its latest piece of news
+    const last = entries.find((e) => e.tool === t.id);
+    const version = t.versions?.latest;
+    let latest = 'Not available';
+    if (version) latest = version.name;
+    else if (last) latest = `${format(last.date, { day: 'numeric', month: 'short' })}: ${last.title}`;
+    const title = version ? `${version.name}, out on ${format(version.date, { day: 'numeric', month: 'short', year: 'numeric' })}` : latest;
+    return picker('tool', t.id, logo(t), el('strong', { textContent: t.name }), el('small', { textContent: latest, title }));
+  }),
+  ...TYPES.map(([id, name, glyph]) => {
+    const p = picker('type', id, icon(glyph), el('strong', { textContent: name }));
+    if (HINTS[id]) p.button.title = HINTS[id];
+    return p;
+  }),
+];
+pickers.forEach((p) => $(p.group === 'tool' ? 'tools' : 'types').append(p.button));
+
+for (const [days, name] of PERIODS) {
+  const input = el('input', { type: 'radio', name: 'period', value: days, checked: days === START });
+  input.onchange = () => { state.days = days; show(); };
+  $('periods').append(el('label', {}, input, el('span', { textContent: name })));
+}
+for (const t of tools) {
+  for (const source of t.failed) {
+    const p = el('p', {}, `${source.name} could not be read this time: open `, el('a', { href: source.url, textContent: 'its page' }), '.');
+    $('failed').append(el('div', { className: 'note' }, icon('warning'), p));
+  }
+}
+$('updated').textContent = `Updated on ${new Date(updated).toLocaleString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`;
+
+function matches(e, except) {
+  return (except === 'tool' || !state.tool.size || toolsOf(e).some((id) => state.tool.has(id)))
+    && (except === 'type' || !state.type.size || state.type.has(e.type))
+    && (!state.days || Date.parse(e.date) > Date.parse(updated) - state.days * DAY)
+    && state.words.every((w) => e.words.includes(w));
+}
+
+function drawBars(found) {
+  // One column per week, its blocks shared between the tools in proportion to their news
+  const weeks = Array.from({ length: 16 }, () => []);
+  for (const e of found) {
+    const week = Math.floor((Date.parse(updated) - Date.parse(e.date)) / (7 * DAY));
+    if (week < weeks.length) weeks[weeks.length - 1 - week].push(e.tool);
+  }
+  const top = Math.max(...weeks.map((w) => w.length), 1);
+  $('bars').replaceChildren(...weeks.map((week, i) => {
+    const n = week.length;
+    const when = i === weeks.length - 1 ? 'last 7 days' : `${weeks.length - 1 - i} weeks before`;
+    const bar = el('i', { title: `${n} ${n === 1 ? 'piece' : 'pieces'} of news, ${when}` });
+    bar.style.opacity = 0.35 + (0.65 * i) / (weeks.length - 1);
+    const blocks = Math.ceil((n / top) * 6);
+    week.sort();
+    for (let k = 0; k < blocks; k += 1) bar.append(el('b', { className: `t-${week[Math.floor((k / blocks) * n)]}` }));
+    return bar;
+  }));
+}
+
+// The picture of a piece of news, or the rocket of Release Tracker when it has none or it cannot load
+function thumb(address) {
+  const rocket = () => {
+    const box = el('span', { className: 'thumb default' }, icon('rocket'));
+    box.setAttribute('aria-hidden', 'true');
+    return box;
+  };
+  if (!address) return rocket();
+  const img = el('img', { className: 'thumb', src: address, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer' });
+  img.onerror = () => img.replaceWith(rocket());
+  return img;
+}
+function show(keep) {
+  if (!keep) state.shown = STEP;
+  const found = entries.filter((e) => matches(e));
+  for (const p of pickers) {
+    p.button.setAttribute('aria-pressed', state[p.group].has(p.id));
+    const mine = (e) => (p.group === 'tool' ? toolsOf(e).includes(p.id) : e.type === p.id);
+    p.n.textContent = entries.filter((e) => mine(e) && matches(e, p.group)).length;
+  }
+  const days = new Map();
+  for (const e of found.slice(0, state.shown)) {
+    if (!days.has(e.date)) days.set(e.date, []);
+    days.get(e.date).push(e);
+  }
+  $('list').replaceChildren(...[...days].map(([date, list]) => el('section', { className: 'day' },
+    el('h2', {}, format(date, { day: 'numeric', month: 'short', ...(date.slice(0, 4) !== updated.slice(0, 4) && { year: 'numeric' }) }), el('small', { textContent: format(date, { weekday: 'long' }) })),
+    el('ul', {}, ...list.map((e) => {
+      const [id, name, glyph] = typeById[e.type];
+      const images = toolsOf(e).map((id) => {
+        const image = logo(byId[id]);
+        if (image.tagName === 'IMG') image.alt = byId[id].name;
+        else image.setAttribute('aria-label', byId[id].name);
+        image.title = byId[id].name;
+        return image;
+      });
+      const image = images.length > 1 ? el('span', { className: 'logos' }, ...images) : images[0];
+      // An article names its site (testingcatalog.com, newsia.fr) and the minutes it takes to read
+      const site = ['article', 'upcoming'].includes(e.type) ? e.site || new URL(e.url).hostname.replace(/^www\./, '') : '';
+      const details = [site && el('small', { textContent: site, title: site }), e.read && el('small', { textContent: `${e.read} min read` })].filter(Boolean);
+      const label = details.length ? el('span', {}, name, ...details) : name;
+      const row = el('li', { className: `t-${e.tool}` }, image, el('h3', {}, ...(isWithin(e.date, 1) ? [newBadge('Out today or yesterday')] : []), el('a', { href: e.url, target: '_blank', rel: 'noopener', textContent: e.title })), el('span', { className: `tag ${id}` }, icon(glyph), label));
+      const share = el('button', { type: 'button', className: 'share', title: 'Share' }, icon('share'));
+      share.setAttribute('aria-label', `Share: ${e.title}`);
+      share.onclick = () => openShare(share, e);
+      row.append(thumb(e.image), share);
+      if (e.summary) row.append(el('p', { textContent: e.summary }));
+      return row;
+    })))));
+  drawBars(found);
+  $('count').textContent = `${found.length} of ${entries.length} pieces of news`;
+  $('more').hidden = found.length <= state.shown;
+  $('empty').hidden = found.length > 0;
+  // Always shown, so that it does not move the other controls; it only works once a filter is set
+  $('clear').disabled = !(state.tool.size || state.type.size || state.words.length || state.days !== ALL);
+  showModels();
+  showCompanies();
+}
+// The ways to share a piece of news: always its own address, that of its source
+function openShare(button, { title, url }) {
+  const menu = $('share');
+  const close = () => menu.hidePopover();
+  const copy = el('button', { type: 'button' }, icon('copy'), 'Copy the link');
+  copy.onclick = async () => {
+    const copied = await navigator.clipboard.writeText(url).then(() => true, () => false);
+    copy.className = copied ? 'good' : 'bad';
+    copy.replaceChildren(icon(copied ? 'checkmark' : 'warning'), copied ? 'Link copied' : 'The link could not be copied');
+    if (copied) setTimeout(() => { if (copy.isConnected) close(); }, 1000);
+  };
+  const mail = el('a', { href: `mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent([title, url].join('\r\n'))}`, onclick: close }, icon('mail'), 'Email');
+  const linkedin = el('a', { href: `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(url)}`, target: '_blank', rel: 'noopener', onclick: close }, icon('linkedin'), 'LinkedIn');
+  menu.replaceChildren(copy, mail, linkedin);
+  // The window of Windows or of the phone, with the other apps, when the browser has it
+  if (navigator.share) {
+    const others = el('button', { type: 'button' }, icon('apps'), 'Other apps\u2026');
+    others.onclick = () => {
+      close();
+      // Closed without a choice: nothing to say
+      navigator.share({ title, url }).catch(() => {});
+    };
+    menu.append(others);
+  }
+  menu.showPopover();
+  const at = button.getBoundingClientRect();
+  const above = at.bottom + menu.offsetHeight + 8 > window.innerHeight && at.top > menu.offsetHeight + 8;
+  menu.style.left = `${Math.max(8, at.right - menu.offsetWidth) + window.scrollX}px`;
+  menu.style.top = `${(above ? at.top - menu.offsetHeight - 4 : at.bottom + 4) + window.scrollY}px`;
+  copy.focus({ preventScroll: true });
+}
+// The Models page: the tools chosen on the left, or all of them
+const outOn = (v) => `Out on ${format(v.date, { day: 'numeric', month: 'short', year: 'numeric' })}`;
+const away = (v, className) => el('a', { href: v.url, target: '_blank', rel: 'noopener', title: outOn(v), className }, ...(className === 'chip' && isWithin(v.date, 7) ? [icon('flash')] : []), v.name);
+const KINDS = { models: ['Newest model', 'Other models'], releases: ['Newest version', 'Also maintained'], announced: ['Newest model or version in its news', 'Also in its news'] };
+// An agent has no version: its link opens the last piece of news that names it
+const agentChip = (a) => el('a', { href: a.url, target: '_blank', rel: 'noopener', className: 'chip', title: a.date ? `${format(a.date, { day: 'numeric', month: 'short', year: 'numeric' })}: ${a.title}` : 'Open its page' }, ...(a.released && isWithin(a.released, 7) ? [icon('flash')] : []), a.name);
+function modelCard(t) {
+  const v = t.versions;
+  const card = el('li', { className: `t-${t.id}` }, el('div', { className: 'who' }, logo(t), el('span', { textContent: t.name }), ...(v?.latest && isWithin(v.latest.date, 7) ? [newBadge('Out in the last 7 days')] : [])));
+  const agents = t.agents ?? [];
+  if (v?.latest) card.append(el('h3', {}, away(v.latest)), el('p', { className: 'when', textContent: `${KINDS[v.kind][0]}. ${outOn(v.latest)}` }));
+  else if (!agents.length) card.append(el('p', { className: 'when', textContent: 'No model, agent or version found in its news yet.' }));
+  const rows = [];
+  if (v?.others.length) rows.push(el('dt', { textContent: KINDS[v.kind][1] }), el('dd', {}, ...v.others.map((o) => away(o, 'chip'))));
+  if (v?.preview) rows.push(el('dt', { textContent: 'Coming next' }), el('dd', {}, away(v.preview, 'chip')));
+  if (v?.version) rows.push(el('dt', { textContent: 'Newest version' }), el('dd', {}, away(v.version, 'chip')));
+  if (agents.length) rows.push(el('dt', { textContent: 'Agents and products' }), el('dd', {}, ...agents.map(agentChip)));
+  if (rows.length) card.append(el('dl', { className: 'rest' }, ...rows));
+  return card;
+}
+function showModels() {
+  // A cryptocurrency has no model nor version: its card shows only when it is chosen
+  const hasCard = (t) => (state.tool.size ? state.tool.has(t.id) : !t.company?.isCoin && !t.company?.coins);
+  $('cards').replaceChildren(...tools.filter(hasCard).map(modelCard));
+}
+// The Companies page. The prices of the build give way to those of now, which the app reads while the page is open
+const prices = {};
+const longDay = (date) => {
+  // Wikidata may only know the year or the month
+  const parts = date.split('-').length;
+  return format(date, { year: 'numeric', ...(parts > 1 && { month: 'short' }), ...(parts > 2 && { day: 'numeric' }) });
+};
+// A coin can be worth less than a cent
+const money = (value, currency) => new Intl.NumberFormat('en-GB', { style: 'currency', currency, currencyDisplay: 'code', ...(value < 1 && { maximumSignificantDigits: 4 }) }).format(value);
+function range(name, { low, high }, stock) {
+  const at = high > low ? Math.min(100, Math.max(0, ((stock.price - low) / (high - low)) * 100)) : 50;
+  const bar = el('i');
+  bar.style.setProperty('--at', `${at}%`);
+  return el('div', { className: 'range' }, el('b', { textContent: name }), bar, el('span', { textContent: `Lowest ${money(low, stock.currency)}` }), el('span', { textContent: `Highest ${money(high, stock.currency)}` }));
+}
+const changeOf = (stock) => (Number.isFinite(stock.change) ? [el('span', { className: stock.change < 0 ? 'down' : 'up', textContent: `${stock.change < 0 ? '−' : '+'}${Math.abs(stock.change).toFixed(2)}%`, title: 'Since the close of the day before' })] : []);
+// The prices of several cryptocurrencies, one on each line
+function coinRow(coin) {
+  const stock = prices[coin.symbol] ?? coin.stock;
+  const link = el('a', { href: `https://finance.yahoo.com/quote/${encodeURIComponent(coin.symbol)}`, target: '_blank', rel: 'noopener', textContent: coin.name });
+  return el('li', {}, link, ...(stock ? [el('b', { textContent: money(stock.price, stock.currency) }), ...changeOf(stock)] : [el('b', { textContent: 'Price not read' })]));
+}
+function shareOf(c) {
+  if (c.coins) return [el('ul', { className: 'coins' }, ...c.coins.map(coinRow))];
+  const stock = prices[c.symbol] ?? c.stock;
+  if (!stock) return [el('h3', { className: 'none', textContent: c.symbol ? 'The price of its share could not be read' : 'Not on the stock market' })];
+  const time = new Date(stock.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const isNew = stock.listed && Date.parse(updated) - Date.parse(stock.listed) < 365 * DAY;
+  return [
+    el('h3', {}, money(stock.price, stock.currency), ...changeOf(stock)),
+    el('p', { className: 'when' }, `${stock.market}, `, el('a', { href: `https://finance.yahoo.com/quote/${encodeURIComponent(stock.symbol)}`, target: '_blank', rel: 'noopener', textContent: stock.symbol }), `. Price on ${time}`),
+    ...(stock.day ? [range('Last trading day', stock.day, stock)] : []),
+    ...(stock.year ? [range(isNew ? `Since its listing on ${longDay(stock.listed)}` : 'Last 12 months', stock.year, stock)] : []),
+  ];
+}
+const EVENTS = { ceo: 'Change of CEO', acquisition: 'Acquisitions', listing: 'Listing on the stock market', about: 'Its CEO in the news' };
+// A French company: what the register says of it, its last accounts, and its page on the sites that tell more
+const euros = (value) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'EUR', currencyDisplay: 'code', notation: 'compact', maximumFractionDigits: 1 }).format(Math.abs(value));
+const REGISTERS = [
+  ['pappers', 'Pappers', (name, siren) => `https://www.pappers.fr/entreprise/${name}-${siren}`],
+  ['societe', 'Societe.com', (name, siren) => `https://www.societe.com/societe/${name}-${siren}.html`],
+  ['infogreffe', 'Infogreffe', (name, siren) => `https://www.infogreffe.fr/entreprise/${siren}`],
+];
+const spaced = (number) => number.replace(/^(\d{3})(\d{3})(\d{3})/, '$1 $2 $3 ').trim();
+// Dun & Bradstreet gives a DUNS number to a person who looks for it, not to a program: without it, the card opens this search
+const dunsRow = (duns) => [el('h4', { textContent: 'DUNS' }), el('p', {}, duns ? duns.replace(/^(\d{2})(\d{3})(\d{4})$/, '$1-$2-$3') : el('a', { href: 'https://www.dnb.com/en-us/smb/duns/duns-lookup.html', target: '_blank', rel: 'noopener', textContent: 'Look for it', title: 'At Dun & Bradstreet. Then write it in the gear: Edit, More options' }))];
+function registerRows({ siren, siret, name, since, city, staff, parent, accounts }, duns) {
+  const link = (href, ...content) => el('a', { href, target: '_blank', rel: 'noopener' }, ...content);
+  const facts = [since && `Since ${since}`, city, staff && `${staff} employees`].filter(Boolean).join(', ');
+  const rows = [el('h4', { textContent: 'In the French register' }), el('p', {}, link(`https://annuaire-entreprises.data.gouv.fr/entreprise/${siren}`, facts), ...(parent ? [el('small', { textContent: `Its president is another company, ${parent}` })] : []))];
+  const numbers = [[el('h4', { textContent: 'SIREN' }), el('p', { textContent: spaced(siren) })], siret && [el('h4', { textContent: 'SIRET of its head office' }), el('p', { textContent: spaced(siret) })], dunsRow(duns)];
+  rows.push(el('div', { className: 'numbers' }, ...numbers.filter(Boolean).map((row) => el('div', {}, ...row))));
+  const { turnover, result } = accounts ?? {};
+  const figures = [turnover && `Turnover ${euros(turnover)}`, result && `${result < 0 ? 'Loss' : 'Profit'} ${euros(result)}`].filter(Boolean).join(', ');
+  if (figures) rows.push(el('h4', { textContent: `Accounts of ${accounts.year}` }), el('p', { textContent: figures }));
+  const slug = simple(name).replace(/[^a-z0-9]+/g, '-');
+  rows.push(el('p', { className: 'registers' }, ...REGISTERS.map(([id, site, page]) => link(page(slug, siren), el('img', { src: `logos/site-${id}.png`, alt: '' }), site))));
+  return rows;
+}
+// One card for a company, with the names of its other tools: Microsoft, .NET
+function companyCard([t, ...others]) {
+  const c = t.company;
+  const names = [t, ...others].map((o) => o.name).filter((name) => name !== c.name);
+  const card = el('li', { className: `t-${t.id}` }, el('div', { className: 'who' }, logo(t), el('span', { textContent: c.name }), ...(names.length ? [el('small', { textContent: names.join(', ') })] : [])), ...shareOf(c));
+  if (c.ceo) {
+    const details = [c.ceo.since && `since ${longDay(c.ceo.since)}`, c.ceo.before && `after ${c.ceo.before}`, c.ceo.press && 'as the press says'].filter(Boolean).join(', ');
+    card.append(el('h4', { textContent: 'CEO' }), el('p', {}, el('a', { href: c.ceo.url, target: '_blank', rel: 'noopener', textContent: c.ceo.name }), el('small', { textContent: details })));
+  }
+  const duns = [t, ...others].find((o) => o.duns)?.duns ?? c.duns;
+  // All that follows the CEO scrolls in the card, which keeps its size
+  const news = el('div', { className: 'rest' });
+  if (c.register) news.append(...registerRows(c.register, duns));
+  else if (duns) news.append(...dunsRow(duns));
+  for (const [kind, name] of Object.entries(EVENTS)) {
+    const list = (c.events ?? []).filter((e) => e.kind === kind);
+    if (list.length) news.append(el('h4', { textContent: name }), el('ul', {}, ...list.map((e) => el('li', {}, el('a', { href: e.url, target: '_blank', rel: 'noopener', textContent: e.title }), el('small', { textContent: `${longDay(e.date)}, ${e.site}` })))));
+  }
+  if (news.childElementCount) card.append(news);
+  return card;
+}
+function showCompanies() {
+  const shown = new Map();
+  for (const t of tools) if (t.company?.name && (!state.tool.size || state.tool.has(t.id))) shown.set(t.company.name, [...(shown.get(t.company.name) ?? []), t]);
+  // The prices are written again every minute: each card keeps its place in its news
+  const places = new Map([...$('company-cards').children].map((card) => [card.className, card.querySelector('.rest')?.scrollTop]));
+  $('company-cards').replaceChildren(...[...shown.values()].map(companyCard));
+  for (const card of $('company-cards').children) if (places.get(card.className)) card.querySelector('.rest').scrollTop = places.get(card.className);
+  $('no-company').hidden = shown.size > 0;
+}
+async function readPrices() {
+  if (location.hash !== '#companies' || document.hidden) return;
+  const answer = await fetch('/api/prices').then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+  if (!answer.prices) return;
+  Object.assign(prices, answer.prices);
+  // A link reached with the keyboard keeps its place
+  if (!$('company-cards').contains(document.activeElement)) showCompanies();
+}
+setInterval(readPrices, 60_000);
+document.addEventListener('visibilitychange', readPrices);
+// The page shown comes from the address (#models, #companies), so that a reload keeps it
+function showView() {
+  const shown = ['#models', '#companies'].includes(location.hash) ? location.hash : '#news';
+  $('models-view').hidden = shown !== '#models';
+  $('companies-view').hidden = shown !== '#companies';
+  for (const id of ['news-view', 'types', 'types-title']) $(id).hidden = shown !== '#news';
+  for (const a of document.querySelectorAll('.views a')) a.setAttribute('aria-current', String(a.hash === shown && 'page'));
+  fitTools();
+  readPrices();
+}
+// The list of tools leaves room for the kinds of news: too long for the window, it scrolls, with three tools in view at least
+const FEWEST = 3;
+function fitTools() {
+  const list = $('tools');
+  const { scrollTop } = list;
+  list.style.maxHeight = '';
+  if (matchMedia('(max-width: 760px)').matches) return;
+  const footer = document.querySelector('footer').offsetHeight;
+  document.documentElement.style.setProperty('--footer', `${footer}px`);
+  const room = window.innerHeight - document.querySelector('header').offsetHeight - footer;
+  const over = $('filters').scrollHeight - room;
+  if (over <= 0) return;
+  const row = list.offsetHeight / Math.max(1, list.querySelectorAll(':scope > :not([hidden])').length);
+  list.style.maxHeight = `${Math.max(FEWEST * row, list.offsetHeight - over)}px`;
+  list.scrollTop = scrollTop;
+}
+// The tools with these words in their name or in the one of their company
+function finder(value) {
+  const words = simple(value).split(/\s+/).filter(Boolean);
+  return (t) => words.every((w) => simple(`${t.name} ${t.company?.name ?? ''}`).includes(w));
+}
+// In the list on the left, those already chosen stay in view
+function findTools() {
+  const isFound = finder($('find-tool').value);
+  for (const { group, id, button } of pickers) {
+    if (group !== 'tool') continue;
+    button.hidden = !state.tool.has(id) && !isFound(byId[id]);
+  }
+  $('no-tool').hidden = Boolean($('tools').querySelector(':scope > :not([hidden])'));
+  fitTools();
+}
+$('find-tool').oninput = findTools;
+window.addEventListener('resize', fitTools);
+document.fonts.ready.then(fitTools);
+window.addEventListener('hashchange', showView);
+function clearFilters() {
+  state.tool.clear();
+  state.type.clear();
+  state.words = [];
+  state.days = ALL;
+  $('search').value = '';
+  $('find-tool').value = '';
+  findTools();
+  document.querySelector(`input[value="${ALL}"]`).checked = true;
+  show();
+  $('search').focus();
+}
+// Add or remove a tool: the app (app.mjs) changes tools.local.json and rebuilds the page
+async function ask(method, path, body) {
+  const res = await fetch(path, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
+  const answer = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(answer.error ?? 'The app did not answer: double-click Release Tracker on the Desktop to start it again.'), { ask: answer.ask });
+  return answer;
+}
+function working(text, kind = '') {
+  $('work').textContent = text;
+  $('work').className = kind;
+  $('manager').setAttribute('aria-busy', String(kind === 'busy'));
+}
+let changing = false;
+// again: what to do when the app asks first, and the answer is yes
+async function change(text, request, done, again) {
+  changing = true;
+  working(text, 'busy');
+  try {
+    const answer = await request();
+    working(done(answer), 'good');
+    setTimeout(() => location.reload(), 900);
+  } catch (error) {
+    changing = false;
+    working(error.message, error.ask ? 'ask' : 'bad');
+    if (error.ask) askFirst(again);
+  }
+}
+// Two buttons under the question of the app
+function askFirst(again) {
+  const add = el('button', { type: 'button', className: 'button', onclick: again }, icon('add'), 'Add it anyway');
+  const cancel = el('button', { type: 'button', className: 'button', onclick: () => { working(''); $('name').focus(); } }, icon('dismiss'), 'Cancel');
+  $('work').append(' Its news can be the same.', el('div', { className: 'actions' }, add, cancel));
+  cancel.focus();
+  $('work').scrollIntoView({ block: 'nearest' });
+}
+// The form adds a tool, or changes the one of the list whose Edit was clicked
+let editing = null;
+function setForm(tool = null) {
+  editing = tool;
+  chosen = null;
+  closeNames();
+  const form = $('add');
+  form.reset();
+  if (tool) {
+    Object.assign(form.elements.name, { value: tool.name });
+    for (const field of ['repo', 'feed', 'company', 'siren', 'duns']) form.elements[field].value = tool[field];
+    form.elements.agents.value = tool.agents.join(', ');
+  }
+  $('options').open = Boolean(tool?.agents.length || tool?.company || tool?.siren || tool?.duns);
+  $('form-title').textContent = tool ? `Edit ${tool.name}` : 'Add a tool';
+  const kept = tool?.others === 1 ? 'Its other source stays the same.' : `Its ${tool?.others} other sources stay the same.`;
+  if (!tool) $('form-hint').textContent = 'The name is enough: its official feed or its site is then looked for, or else the articles of the press about it. You can also give its repository, its feed or both.';
+  else $('form-hint').textContent = tool.others ? kept : 'Without a repository or a feed, the page follows the articles of the press about it.';
+  $('save').replaceChildren(icon(tool ? 'checkmark' : 'add'), tool ? 'Save the changes' : 'Add the tool');
+  $('cancel').hidden = !tool;
+  linkFields();
+  $('name').removeAttribute('aria-invalid');
+  $('name-error').textContent = '';
+  for (const list of document.querySelectorAll('#add .suggest')) list.replaceChildren();
+  for (const row of $('followed').children) row.classList.toggle('edited', row.dataset.tool === tool?.id);
+}
+async function startEdit(id) {
+  working('');
+  try {
+    const tool = (await ask('GET', '/api/tools')).tools.find((t) => t.id === id);
+    if (!tool) throw new Error('This tool is no longer followed.');
+    setForm(tool);
+    $('form-title').scrollIntoView({ block: 'nearest' });
+    $('name').focus();
+  } catch (error) {
+    working(error.message, 'bad');
+  }
+}
+// The row of a tool in the list, with its two buttons. The second one asks first: Yes and No take their place
+function toolRow(t, text, first, last, question, act) {
+  const yes = el('button', { type: 'button', className: 'remove yes' }, icon('checkmark'), 'Yes');
+  const no = el('button', { type: 'button', className: 'remove no' }, icon('dismiss'), 'No');
+  yes.setAttribute('aria-label', `Yes: ${question} ${t.name}`);
+  no.setAttribute('aria-label', `No, keep ${t.name}`);
+  const detail = el('small', { textContent: text });
+  last.onclick = () => {
+    detail.textContent = question;
+    first.replaceWith(yes);
+    last.replaceWith(no);
+    no.focus();
+  };
+  no.onclick = () => {
+    detail.textContent = text;
+    yes.replaceWith(first);
+    no.replaceWith(last);
+    last.focus();
+  };
+  yes.onclick = act;
+  const row = el('li', {}, logo(t), el('span', {}, el('strong', { textContent: t.name }), detail), first, last);
+  row.dataset.tool = t.id;
+  row.tool = t;
+  return row;
+}
+// The same search in this list, removed tools included; it keeps its height, so that the form under it does not move
+function findFollowed() {
+  const list = $('followed');
+  const { value } = $('find-followed');
+  if (value && !list.style.minHeight) list.style.minHeight = `${list.offsetHeight}px`;
+  if (!value) list.style.minHeight = '';
+  const isFound = finder(value);
+  for (const row of list.children) row.hidden = !isFound(row.tool);
+  $('no-followed').hidden = [...list.children].some((row) => !row.hidden);
+}
+$('find-followed').oninput = findFollowed;
+function fillManager() {
+  const rows = tools.map((t) => {
+    const count = entries.filter((e) => toolsOf(e).includes(t.id)).length;
+    const edit = el('button', { type: 'button', className: 'remove edit', title: `Edit ${t.name}` }, icon('edit'), el('span', { textContent: 'Edit' }));
+    edit.setAttribute('aria-label', `Edit ${t.name}`);
+    edit.onclick = () => startEdit(t.id);
+    const remove = el('button', { type: 'button', className: 'remove' }, icon('delete'), 'Remove');
+    return toolRow(t, `${count} pieces of news in all`, edit, remove, 'Remove it?', () => change(`Removing ${t.name}…`, () => ask('DELETE', `/api/tools/${t.id}`), (a) => `${a.name} removed.`));
+  });
+  $('followed').replaceChildren(...rows);
+  showRemoved();
+}
+// The tools removed on this computer, under the others: one click follows them again, as they were.
+// Those added here can also be forgotten; those of tools.json always stay
+async function showRemoved() {
+  const { removed = [] } = await ask('GET', '/api/tools').catch(() => ({}));
+  $('followed').querySelectorAll('.removed').forEach((row) => row.remove());
+  $('followed').append(...removed.map((t) => {
+    const restore = el('button', { type: 'button', className: 'remove restore' }, icon('add'), 'Add back');
+    restore.onclick = () => change(`Reading the news of ${t.name}: it can take a minute\u2026`, () => ask('POST', `/api/tools/${t.id}/restore`), (a) => `${a.name} is followed again.`);
+    const forget = el('button', { type: 'button', className: 'remove', title: 'Forget it for good, with its settings' }, icon('delete'), 'Forget');
+    const row = toolRow(t, 'Removed', restore, forget, 'Forget it for good?', async () => {
+      try {
+        await ask('DELETE', `/api/removed/${t.id}`);
+        working(`${t.name} forgotten.`, 'good');
+        row.remove();
+      } catch (error) {
+        working(error.message, 'bad');
+      }
+    });
+    row.classList.add('removed');
+    if (!t.own) {
+      forget.remove();
+      restore.classList.add('alone');
+    }
+    return row;
+  }));
+  findFollowed();
+}
+// The page of a repository on GitHub, and of a feed on Feedly (a browser shows the feed itself as code); none while the field is not complete
+const PAGES = {
+  repo(value) {
+    const repo = value.trim().replace(/^https:\/\/github\.com\//, '').replace(/\/$/, '');
+    return /^[\w.-]+\/[\w.-]+$/.test(repo) ? `https://github.com/${repo}` : '';
+  },
+  feed(value) {
+    const url = URL.canParse(value.trim()) ? new URL(value.trim()) : null;
+    return ['http:', 'https:'].includes(url?.protocol) ? `https://feedly.com/i/subscription/${encodeURIComponent(['feed', url.href].join('/'))}` : '';
+  },
+};
+function linkFields() {
+  for (const [field, pageOf] of Object.entries(PAGES)) {
+    const page = pageOf($(field).value);
+    $(`${field}-open`).hidden = !page;
+    if (page) $(`${field}-open`).href = page;
+  }
+}
+for (const field of Object.keys(PAGES)) $(field).oninput = linkFields;
+// The buttons that find the repository and the feed from the name of the tool
+const big = (n) => (n >= 1000 ? `${Math.round(n / 100) / 10}k` : String(n));
+const FINDERS = {
+  // The most starred repositories with the name, those of the official account first (nodejs/node, python/cpython)
+  async repo(name) {
+    const word = simple(name).replace(/[^a-z0-9]+/g, '');
+    const query = encodeURIComponent(`${word || name} in:name`);
+    const res = await fetch(`https://api.github.com/search/repositories?per_page=10&sort=stars&q=${query}`, { headers: { accept: 'application/vnd.github+json' } });
+    if (res.status === 403 || res.status === 429) throw new Error('GitHub refuses more searches for now: try again in a minute.');
+    if (!res.ok) throw new Error(`GitHub answered ${res.status}: try again later.`);
+    const official = (r) => (r.owner.login.toLowerCase().replace(/[^a-z0-9]/g, '') === word ? 0 : 1);
+    const items = (await res.json()).items.map((r, i) => ({ r, i })).sort((a, b) => official(a.r) - official(b.r) || a.i - b.i).slice(0, 5);
+    return items.map(({ r }) => ({ value: r.full_name, title: r.full_name, side: `${big(r.stargazers_count)} stars`, note: r.description ?? '' }));
+  },
+  // Feedly does not let a page of another site search it: the app asks it
+  // Feedly finds "nodejs" but not "Node.js": the name is tried as typed, then without its signs
+  async feed(name) {
+    const word = simple(name).replace(/[^a-z0-9]+/g, '');
+    let results = [];
+    for (const query of [...new Set([name, word])].filter(Boolean)) {
+      const res = await fetch(`/api/feeds?q=${encodeURIComponent(query)}`);
+      if (!res.ok) throw new Error(`Feedly answered ${res.status}: try again later.`);
+      results = (await res.json()).results ?? [];
+      if (results.length) break;
+    }
+    return results.filter((f) => f.feedId?.startsWith('feed/')).map((f) => ({
+      value: f.feedId.slice(5), title: f.title ?? f.feedId.slice(5), side: `${big(f.subscribers ?? 0)} readers`, note: f.feedId.slice(5),
+    }));
+  },
+};
+// The name is the only field that must be filled: without it, its field says so and nothing is sent
+function nameGiven() {
+  const name = $('name').value.trim();
+  $('name').setAttribute('aria-invalid', String(!name));
+  $('name-error').textContent = name ? '' : 'Give the name of the tool first.';
+  if (!name) $('name').focus();
+  return name;
+}
+// Names proposed while one is typed, with their logo: the one chosen also gives its site and its SIREN
+let chosen = null;
+let typing = 0;
+const closeNames = () => { typing += 1; $('names').hidden = true; };
+function nameRow(found) {
+  const isFollowed = tools.some((t) => simple(t.name) === simple(found.name));
+  const initial = found.name.replace(/[^\p{L}\p{N}]/gu, '').charAt(0).toUpperCase();
+  const picture = logo({ id: 'proposed', name: initial, logo: found.site && `https://icons.duckduckgo.com/ip3/${new URL(found.site).host}.ico` });
+  const pick = el('button', { type: 'button' }, picture, el('strong', { textContent: found.name }), el('span', { textContent: isFollowed ? 'Already followed' : '' }), el('small', { textContent: found.note }));
+  pick.onclick = () => {
+    $('name').value = found.name;
+    $('siren').value = found.siren ? spaced(found.siren) : '';
+    chosen = found;
+    closeNames();
+    nameGiven();
+    $('name').focus();
+  };
+  return el('li', {}, pick);
+}
+async function proposeNames() {
+  closeNames();
+  const words = $('name').value.trim();
+  // The SIREN of a name chosen before goes away with it
+  if (chosen && words !== chosen.name) {
+    if (chosen.siren && $('siren').value === spaced(chosen.siren)) $('siren').value = '';
+    chosen = null;
+  }
+  if (editing || chosen || words.length < 2) return;
+  const turn = typing;
+  // Nothing is asked before a pause in the typing
+  await new Promise((resolve) => { setTimeout(resolve, 300); });
+  if (turn !== typing) return;
+  const { names } = await ask('GET', `/api/names?q=${encodeURIComponent(words)}`).catch(() => ({ names: [] }));
+  if (turn !== typing || !names.length) return;
+  $('names').replaceChildren(...names.map(nameRow));
+  $('names').hidden = false;
+}
+$('name').oninput = () => {
+  if ($('name').value.trim()) nameGiven();
+  proposeNames();
+};
+const nameField = document.querySelector('.names');
+nameField.addEventListener('focusout', (event) => { if (!nameField.contains(event.relatedTarget)) closeNames(); });
+// The arrows go through the names, Escape closes them and not the window
+nameField.addEventListener('keydown', (event) => {
+  if ($('names').hidden) return;
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    closeNames();
+    $('name').focus();
+  }
+  const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+  if (!step) return;
+  event.preventDefault();
+  const places = [$('name'), ...$('names').querySelectorAll('button')];
+  places.at((places.indexOf(document.activeElement) + step) % places.length).focus();
+});
+for (const button of document.querySelectorAll('[data-find]')) {
+  const field = button.dataset.find;
+  const list = $(`${field}-found`);
+  const say = (text, bad) => list.replaceChildren(el('li', { className: bad ? 'none bad' : 'none', textContent: text }));
+  button.onclick = async () => {
+    const name = nameGiven();
+    if (!name) return;
+    say(`Searching for ${name}\u2026`);
+    try {
+      const found = await FINDERS[field](name);
+      if (!found.length) return say(`Nothing found for ${name}: try another name, or paste the address yourself.`, true);
+      list.replaceChildren(...found.map((f) => {
+        const pick = el('button', { type: 'button', title: f.note }, el('strong', { textContent: f.title }), el('span', { textContent: f.side }), el('small', { textContent: f.note }));
+        pick.onclick = () => {
+          $(field).value = f.value;
+          linkFields();
+          list.replaceChildren();
+          $(field).focus();
+        };
+        const site = field === 'repo' ? 'GitHub' : 'Feedly';
+        const open = el('a', { className: 'open', href: PAGES[field](f.value), target: '_blank', rel: 'noopener', title: `Open on ${site}` }, icon('open'));
+        open.setAttribute('aria-label', `Open ${f.title} on ${site}`);
+        return el('li', {}, pick, open);
+      }));
+    } catch (error) {
+      say(error instanceof TypeError ? 'The search could not be reached: check the Internet connection.' : error.message, true);
+    }
+  };
+}
+
+$('cancel').onclick = () => { setForm(); working(''); };
+$('manage').onclick = () => { $('find-followed').value = ''; fillManager(); setForm(); working(''); $('manager').showModal(); };
+$('close').onclick = () => $('manager').close();
+$('add').onsubmit = (event) => {
+  event.preventDefault();
+  if (!nameGiven()) return;
+  closeNames();
+  const form = Object.fromEntries(new FormData($('add')));
+  const missedOf = (a) => (a.failed.length ? ` ${a.failed.join(' and ')} could not be read.` : '');
+  const reading = `Reading the news of ${form.name.trim()}: it can take a minute…`;
+  const agents = form.agents.split(',');
+  if (editing) {
+    change(reading, () => ask('PUT', `/api/tools/${editing.id}`, { ...form, agents }), (a) => `${a.name} changed.${missedOf(a)}`);
+    return;
+  }
+  const done = (a) => {
+    const missed = missedOf(a);
+    return `${a.name} added with ${a.found} pieces of news.${missed}`;
+  };
+  const add = (anyway) => change(reading, () => ask('POST', '/api/tools', { name: form.name, repos: [form.repo], feeds: [form.feed], agents, company: form.company, siren: form.siren, duns: form.duns, site: chosen?.site, anyway }), done, () => add(true));
+  add(false);
+};
+// The buttons that change the tools show only when the app answers
+// The page listens to the app: it reloads itself when the page was built again (a tool added
+// elsewhere, the news of the day), when the app starts again after it stopped, or when it is started again
+let built = null;
+let stopped = false;
+function showStopped() {
+  if (stopped) return;
+  stopped = true;
+  if ($('manager').open) $('manager').close();
+  $('manage').hidden = true;
+  const text = el('p', { textContent: 'The app is stopped. The news stay readable here; this page reloads by itself when you double-click Release Tracker on the Desktop.' });
+  $('failed').prepend(el('output', { className: 'note stopped' }, icon('checkmark'), text));
+}
+function watchApp() {
+  const source = new EventSource('/api/events');
+  source.onmessage = (event) => {
+    const message = JSON.parse(event.data);
+    if (stopped || message.reload || (built !== null && message.built !== built)) {
+      // While a tool is added or removed, the page reloads once it shows the answer
+      if (!changing) location.reload();
+      return;
+    }
+    if (built === null) {
+      $('manage').hidden = false;
+      $('update').hidden = false;
+      $('stop').hidden = false;
+    }
+    built = message.built;
+  };
+  // The browser tries again every second: the message shows until the app answers
+  source.onerror = () => { if (built !== null) showStopped(); };
+}
+$('search').oninput = () => { state.words = simple($('search').value).split(/\s+/).filter(Boolean); show(); };
+$('clear').onclick = clearFilters;
+$('clear-empty').onclick = clearFilters;
+// Waits until the app no longer answers, three seconds at most
+async function closed() {
+  for (let i = 0; i < 20; i += 1) {
+    try {
+      await fetch('/api/status', { cache: 'no-store' });
+    } catch {
+      return;
+    }
+    await new Promise((resolve) => { setTimeout(resolve, 150); });
+  }
+}
+$('update').onclick = () => change('Reading every tool again: it can take a minute…', () => ask('POST', '/api/update'), () => 'The page is up to date.');
+$('stop').onclick = async () => {
+  try {
+    await ask('POST', '/api/stop');
+    // Once the port is closed, the tab reloads: the browser shows that the app cannot be reached
+    await closed();
+    location.reload();
+  } catch (error) {
+    working(error.message, 'bad');
+  }
+};
+// The tooltips: the title of an element moves to data-tip, so that the browser does not show its own
+const tip = $('tip');
+let tipOf = null;
+let tipTimer;
+function hideTip() {
+  clearTimeout(tipTimer);
+  tipOf = null;
+  if (tip.matches(':popover-open')) tip.hidePopover();
+}
+function placeTip() {
+  if (!tipOf?.isConnected) return hideTip();
+  tip.textContent = tipOf.dataset.tip;
+  if (tip.matches(':popover-open')) tip.hidePopover();
+  tip.showPopover();
+  const at = tipOf.getBoundingClientRect();
+  const { offsetWidth: width, offsetHeight: height } = tip;
+  const { clientWidth } = document.documentElement;
+  const middle = at.left + at.width / 2;
+  const left = Math.max(8, Math.min(middle - width / 2, clientWidth - width - 8));
+  const above = at.bottom + height + 18 > window.innerHeight && at.top > height + 18;
+  tip.classList.toggle('above', above);
+  tip.style.left = `${left}px`;
+  tip.style.top = `${above ? at.top - height - 10 : at.bottom + 10}px`;
+  tip.style.setProperty('--arrow', `${Math.max(14, Math.min(middle - left, width - 14))}px`);
+}
+function showTip(target) {
+  const owner = target.closest?.('[title], [data-tip]') ?? null;
+  if (owner?.title) {
+    owner.dataset.tip = owner.title;
+    // The screen readers keep the text, unless it is already the name of the element
+    if (owner.title !== (owner.getAttribute('aria-label') ?? owner.alt)) owner.setAttribute('aria-description', owner.title);
+    owner.removeAttribute('title');
+  }
+  if (owner === tipOf) return;
+  // From one tooltip to the next, no wait
+  const open = tip.matches(':popover-open');
+  hideTip();
+  if (!owner) return;
+  tipOf = owner;
+  tipTimer = setTimeout(placeTip, open ? 0 : 350);
+}
+if (tip.showPopover) {
+  document.addEventListener('pointerover', (event) => { if (event.pointerType !== 'touch') showTip(event.target); });
+  document.documentElement.addEventListener('pointerleave', hideTip);
+  document.addEventListener('focusin', (event) => { if (event.target.matches(':focus-visible')) showTip(event.target); });
+  document.addEventListener('focusout', hideTip);
+  document.addEventListener('keydown', (event) => { if (event.key === 'Escape') hideTip(); });
+  document.addEventListener('pointerdown', hideTip);
+  // A tooltip still to come takes its place after the scroll
+  document.addEventListener('scroll', () => { if (tip.matches(':popover-open')) hideTip(); }, { capture: true, passive: true });
+}
+$('more').onclick = () => { state.shown += STEP; show(true); };
+show();
+showView();
+
+if (location.protocol !== 'file:') watchApp();
