@@ -702,8 +702,8 @@ function releasedOn(name, list) {
   const own = name.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
   // Several can come out together: "Claude Dashboards and Claude Motion are now available in beta"
   const other = String.raw`\p{Lu}[\p{L}\p{N}]*(?: \p{Lu}[\p{L}\p{N}]*)*`;
-  const told = new RegExp(String.raw`^(?:${other}(?:, | and |, and ))*${own}(?:(?:, | and |, and )${other})* (?:is|are) (?:now )?(?:(?:generally |publicly )?available|here|live|out)(?: in (?:beta|preview))?[.!]?$`, 'u');
-  const shown = new RegExp(String.raw`^(?:Introducing|Announcing|Meet) (?:the )?${own}(?:$|[:,.!])`, 'u');
+  const told = new RegExp(`^(?:${other}(?:, | and |, and ))*${own}(?:(?:, | and |, and )${other})* (?:is|are) (?:now )?(?:(?:generally |publicly )?available|here|live|out)(?: in (?:beta|preview))?[.!]?$`, 'u');
+  const shown = new RegExp(`^(?:Introducing|Announcing|Meet) (?:the )?${own}(?:$|[:,.!])`, 'u');
   const launch = list.find((e) => told.test(e.title) || shown.test(e.title));
   if (launch) return launch.date;
   const first = list.findLast((e) => namedIn(name).test(`${e.title} ${e.summary ?? ''}`));
