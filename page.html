@@ -135,22 +135,28 @@ main { min-width: 0; padding: 16px 24px 40px 28px; }
 .views a:hover { color: var(--text); }
 .views a[aria-current=page] { color: var(--text); border-bottom-color: var(--pop); }
 /* Models: one card per tool, with its newest model or version */
-#models-view > p { color: var(--muted); max-width: 70ch; }
+#models-view > p { color: var(--muted); }
 #cards { list-style: none; margin: 18px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 16px; }
-#cards li { padding: 18px 20px 20px 24px; background: var(--card); border-radius: 8px; box-shadow: inset 4px 0 var(--tool); }
+/* Every card has the same size: what does not fit scrolls inside it */
+#cards li, #company-cards > li { display: flex; flex-direction: column; }
+#cards li { height: 340px; }
+#company-cards > li { height: 640px; }
+.rest { flex: 1; min-height: 0; margin-top: 16px; padding-right: 8px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--muted) transparent; }
+.rest > :first-child { margin-top: 0 !important; }
+#cards li { padding: 18px 12px 20px 24px; background: var(--card); border-radius: 8px; box-shadow: inset 4px 0 var(--tool); }
 .who { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 500; }
 .who > :first-child { width: 28px; height: 28px; }
 #cards h3 { margin-top: 14px; font-size: 30px; line-height: 1.15; font-weight: 600; overflow-wrap: anywhere; }
 #cards h3 a { text-decoration: none; }
 #cards h3 a:hover { text-decoration: underline; }
 .when { margin-top: 4px; font-size: 13px; color: var(--muted); }
-#cards dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; align-items: baseline; margin: 16px 0 0; font-size: 13px; }
-#cards dt { color: var(--muted); }
-#cards dd { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+#cards dl { margin-bottom: 0; font-size: 13px; }
+#cards dt { margin-top: 12px; color: var(--muted); }
+#cards dd { display: flex; flex-wrap: wrap; gap: 6px; margin: 5px 0 0; }
 .chip { padding: 2px 10px; border-radius: 4px; background: var(--button); font-weight: 500; text-decoration: none; white-space: nowrap; }
 .chip:hover { background: var(--hover); }
 /* Companies: one card per company, with its share, its CEO and its news */
-#companies-view > p { color: var(--muted); max-width: 70ch; }
+#companies-view > p { color: var(--muted); }
 #company-cards { list-style: none; margin: 18px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr)); gap: 16px; align-items: start; }
 #company-cards > li { padding: 18px 20px 20px 24px; background: var(--card); border-radius: 8px; box-shadow: inset 4px 0 var(--tool); }
 .who small { font-size: 13px; font-weight: 400; color: var(--muted); }
@@ -530,7 +536,7 @@ function modelCard(t) {
   if (v?.preview) rows.push(el('dt', { textContent: 'Coming next' }), el('dd', {}, away(v.preview, 'chip')));
   if (v?.version) rows.push(el('dt', { textContent: 'Newest version' }), el('dd', {}, away(v.version, 'chip')));
   if (agents.length) rows.push(el('dt', { textContent: 'Agents and products' }), el('dd', {}, ...agents.map(agentChip)));
-  if (rows.length) card.append(el('dl', {}, ...rows));
+  if (rows.length) card.append(el('dl', { className: 'rest' }, ...rows));
   return card;
 }
 function showModels() {
@@ -571,15 +577,20 @@ function companyCard(t) {
     const details = [c.ceo.since && `since ${longDay(c.ceo.since)}`, c.ceo.before && `after ${c.ceo.before}`, c.ceo.press && 'as the press says'].filter(Boolean).join(', ');
     card.append(el('h4', { textContent: 'CEO' }), el('p', {}, el('a', { href: c.ceo.url, target: '_blank', rel: 'noopener', textContent: c.ceo.name }), el('small', { textContent: details })));
   }
+  const news = el('div', { className: 'rest' });
   for (const [kind, name] of Object.entries(EVENTS)) {
     const list = (c.events ?? []).filter((e) => e.kind === kind);
-    if (list.length) card.append(el('h4', { textContent: name }), el('ul', {}, ...list.map((e) => el('li', {}, el('a', { href: e.url, target: '_blank', rel: 'noopener', textContent: e.title }), el('small', { textContent: `${longDay(e.date)}, ${e.site}` })))));
+    if (list.length) news.append(el('h4', { textContent: name }), el('ul', {}, ...list.map((e) => el('li', {}, el('a', { href: e.url, target: '_blank', rel: 'noopener', textContent: e.title }), el('small', { textContent: `${longDay(e.date)}, ${e.site}` })))));
   }
+  if (news.childElementCount) card.append(news);
   return card;
 }
 function showCompanies() {
   const shown = tools.filter((t) => t.company?.name && (!state.tool.size || state.tool.has(t.id)));
+  // The prices are written again every minute: each card keeps its place in its news
+  const places = new Map([...$('company-cards').children].map((card) => [card.className, card.querySelector('.rest')?.scrollTop]));
   $('company-cards').replaceChildren(...shown.map(companyCard));
+  for (const card of $('company-cards').children) if (places.get(card.className)) card.querySelector('.rest').scrollTop = places.get(card.className);
   $('no-company').hidden = shown.length > 0;
 }
 async function readPrices() {
