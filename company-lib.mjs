@@ -9,8 +9,16 @@ const STOCK_EXCHANGE = 'P414';
 // The number that names one share in the world
 const ISIN = 'P946';
 const SYMBOL = 'P249';
+// The number of nine digits of Dun & Bradstreet, that Wikidata knows for few companies
+const DUNS = 'P2771';
+const SIREN = 'P1616';
+const COUNTRY = 'P17';
+const FRANCE = 'Q142';
 const START = 'P580';
 const END = 'P582';
+const KIND = 'P31';
+const WEBSITE = 'P856';
+const CRYPTOCURRENCY = 'Q13479982';
 const NASDAQ = 'Q82059';
 const NYSE = 'Q13677';
 const NEWS_DAYS = 183;
@@ -40,6 +48,16 @@ export async function priceOf(symbol) {
   };
 }
 
+// The eight most valuable cryptocurrencies, without those that only follow the dollar or another coin
+export async function topCoins() {
+  const { finance } = await getJson('https://query1.finance.yahoo.com/v1/finance/screener/predefined/saved?scrIds=all_cryptocurrencies_us&count=40');
+  const nameOf = (q) => (q.shortName ?? q.symbol).replace(/ USD$/, '');
+  const isCopy = (q) => /usd|dollar|staked|wrapped|bridged|restaked/i.test(nameOf(q)) || Math.abs(q.regularMarketPrice - 1) < 0.01;
+  return finance.result[0].quotes.filter((q) => !isCopy(q)).slice(0, 8).map((q) => ({ name: nameOf(q), symbol: q.symbol }));
+}
+// The prices of several cryptocurrencies; the last one known when a price cannot be read
+export const coinsOf = (coins) => Promise.all(coins.map(async (coin) => ({ ...coin, stock: await priceOf(coin.symbol).catch(() => coin.stock ?? null) })));
+
 // Wikidata refuses many questions at once (429): they are asked one after the other, and again after a pause
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 async function askWikidata(params, tries = 3) {
@@ -66,10 +84,11 @@ function dateOf(claim, property) {
   const time = claim.qualifiers?.[property]?.[0]?.datavalue?.value?.time;
   return time ? time.slice(1, 11).replaceAll('-00', '') : null;
 }
+const isCoin = (entity) => claims(entity, KIND).some((c) => valueOf(c).id === CRYPTOCURRENCY);
 const isCompany = (entity) => [CEO, STOCK_EXCHANGE, ISIN].some((p) => claims(entity, p).length);
 
 // The name of a company as people say it: ASML for ASML Holding N.V.
-const LEGAL = new Set(['holding', 'holdings', 'group', 'groupe', 'inc', 'corp', 'corporation', 'company', 'co', 'ltd', 'limited', 'plc', 'llc', 'pbc', 'nv', 'sa', 'se', 'ag', 'gmbh', 'spa']);
+const LEGAL = new Set(['holding', 'holdings', 'group', 'groupe', 'inc', 'corp', 'corporation', 'company', 'co', 'ltd', 'limited', 'plc', 'llc', 'pbc', 'nv', 'sa', 'se', 'ag', 'gmbh', 'spa', 'platforms']);
 export function shortName(name) {
   const words = name.trim().split(' ');
   while (words.length > 1 && LEGAL.has(words.at(-1).replaceAll(/[.,]/g, '').toLowerCase())) words.pop();
@@ -77,13 +96,19 @@ export function shortName(name) {
   return short.endsWith(',') ? short.slice(0, -1) : short;
 }
 
-// The company of Wikidata with this name, whatever its legal form; null when there is none (a language, a product)
+// The company of Wikidata with this name, whatever its legal form, or else the cryptocurrency; null when there is none (a language, a product)
 async function findCompany(name) {
   const { search = [] } = await wikidata({ action: 'wbsearchentities', search: name, language: 'en', limit: '7' });
   const same = search.filter((s) => [s.label, s.match?.text].some((found) => found && shortName(found).toLowerCase() === shortName(name).toLowerCase())).map((s) => s.id);
   if (!same.length) return null;
   const entities = await entitiesOf(same);
-  return same.map((id) => entities[id]).find(isCompany) ?? null;
+  return same.map((id) => entities[id]).find((entity) => isCompany(entity) || isCoin(entity)) ?? null;
+}
+
+// The sites of the company with this name, as Wikidata gives them: one for each country for some
+export async function officialSites(name) {
+  const entity = await findCompany(name);
+  return entity && !isCoin(entity) ? claims(entity, WEBSITE).map(valueOf).filter((url) => url.startsWith('https://')) : [];
 }
 
 // The CEO of today and the one before, with their dates
@@ -110,6 +135,13 @@ async function symbolOf(entity) {
   return listing?.qualifiers[SYMBOL][0].datavalue?.value ?? null;
 }
 
+// A cryptocurrency has a price, and neither a CEO nor acquisitions
+async function coinOf(name) {
+  const { quotes = [] } = await getJson(`https://query1.finance.yahoo.com/v1/finance/search?${new URLSearchParams({ q: name, quotesCount: '10', newsCount: '0' })}`);
+  const symbol = quotes.find((q) => q.quoteType === 'CRYPTOCURRENCY' && q.longname?.toLowerCase() === `${name} usd`.toLowerCase())?.symbol;
+  return symbol ? { name, isCoin: true, ceo: null, symbol, stock: await priceOf(symbol).catch(() => null), events: [] } : null;
+}
+
 const safe = (s) => s.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
 const plain = (s) => s.replaceAll(/[’‘]/g, "'");
 // The words that a list of titles writes in lower case: they are no names
@@ -128,7 +160,7 @@ const NOT_COMPANY = oneOf([
   'acres', 'hectares', 'EACs', 'certificates', 'site', 'campus', 'generators?', 'turbines?', 'capacity', 'compute',
   'hq', 'headquarters', 'debt', 'bonds?', 'ads?', 'tokens?', 'chips', 'emails?', 'more of',
   '(?:power|energy|electricity) from', 'tons?', 'tonnes?', 'carbon', 'cdr', 'gpus?', 'units?', 'credits?', 'rsus?',
-  'talks',
+  'talks', 'tickets?', 'patents?',
 ]);
 
 // The titles that tell each kind of event. The company must be the one that acts: "TXP acquires Microsoft partner" is
@@ -180,8 +212,10 @@ async function askTwice(url, rss) {
     return rss(url);
   }
 }
-export async function search(words, rss, days = NEWS_DAYS) {
-  const query = new URLSearchParams({ q: `(${words}) when:${days}d`, hl: 'en-US', gl: 'US', ceid: 'US:en' });
+const ENGLISH = { hl: 'en-US', gl: 'US', ceid: 'US:en' };
+const FRENCH = { hl: 'fr', gl: 'FR', ceid: 'FR:fr' };
+export async function search(words, rss, days = NEWS_DAYS, french = false) {
+  const query = new URLSearchParams({ q: `(${words}) when:${days}d`, ...(french ? FRENCH : ENGLISH) });
   const answer = searches.then(() => askTwice(`https://news.google.com/rss/search?${query}`, rss));
   searches = answer.catch(() => {}).then(() => wait(300));
   const items = await answer;
@@ -260,18 +294,74 @@ async function entityOf(given, toolName) {
   return await findCompany(given.name) ?? findCompany(`${given.name} AI`);
 }
 
+// The register of French companies, for one that Wikidata does not know (Soft Concept, Galadrim). Many small ones share a name:
+// only one with ten employees or more counts (or of a large group, whose head has few), and in computing unless it is sure to be this one
+const COMPUTING = /^(?:58\.2|62\.|63\.)/;
+const STAFF = { 11: '10 to 19', 12: '20 to 49', 21: '50 to 99', 22: '100 to 199', 31: '200 to 249', 32: '250 to 499', 41: '500 to 999', 42: '1,000 to 1,999', 51: '2,000 to 4,999', 52: '5,000 to 9,999', 53: '10,000 or more' };
+const capital = (words) => words.toLowerCase().replace(/(?<!\p{L})\p{L}/gu, (c) => c.toUpperCase());
+async function registered(name, isSure) {
+  const { results = [] } = await getJson(`https://recherche-entreprises.api.gouv.fr/search?${new URLSearchParams({ q: name, per_page: '25', etat_administratif: 'A' })}`);
+  const simple = (words) => shortName(words ?? '').toLowerCase();
+  const same = results.filter((r) => simple(r.nom_raison_sociale) === simple(name) && (STAFF[r.tranche_effectif_salarie] || r.categorie_entreprise === 'GE') && (isSure || COMPUTING.test(r.activite_principale ?? '')));
+  // Alstom, and not Alstom Holdings
+  const exact = same.filter((r) => r.nom_raison_sociale.toLowerCase() === name.toLowerCase());
+  if (exact.length === 1) return exact[0];
+  return same.length === 1 ? same[0] : null;
+}
+// Its CEO: its president, or its managing director when its president is another company (Tervan for Soft Concept)
+function headOf({ dirigeants = [] }, url) {
+  const isPublic = (d) => d.nom && d.prenoms && !d.nom.startsWith('[');
+  const people = dirigeants.filter((d) => d.type_dirigeant === 'personne physique' && isPublic(d));
+  const head = [/^Président(?!.*conseil)/i, /^Directeur Général/i, /^Gérant/i].map((role) => people.find((d) => role.test(d.qualite ?? ''))).find(Boolean);
+  return head ? { name: capital(`${head.prenoms.split(' ')[0]} ${head.nom.replace(/ \([^()]*\)$/, '')}`), since: null, before: null, url } : null;
+}
+// What the register says of it, with its number for its pages on the other sites. Its accounts: a turnover of 0 is one that it keeps secret
+function registerOf(found) {
+  const { siren, siege, dirigeants, finances } = found;
+  const parent = (dirigeants ?? []).find((d) => d.type_dirigeant === 'personne morale' && /^Président/i.test(d.qualite ?? ''))?.denomination;
+  const [year, accounts] = Object.entries(finances ?? {}).sort(([a], [b]) => b.localeCompare(a))[0] ?? [];
+  return {
+    siren, siret: siege?.siret, name: found.nom_raison_sociale, since: found.date_creation?.slice(0, 4), city: capital(siege?.libelle_commune ?? ''),
+    staff: STAFF[found.tranche_effectif_salarie], parent: parent && capital(parent),
+    accounts: year && { year, turnover: accounts.ca || null, result: accounts.resultat_net || null },
+  };
+}
+const pageOf = (siren) => `https://annuaire-entreprises.data.gouv.fr/entreprise/${siren}`;
+// What proves that a site is the one of a French company: its number, or the postcode of its head office; null when it is not in the register
+export async function frenchProofs(name) {
+  const found = await registered(name);
+  return found && { siren: found.siren, postcode: found.siege?.code_postal };
+}
+async function frenchCompany(tool, rss) {
+  const given = tool.company?.name;
+  const found = await registered(given ?? tool.name, Boolean(given));
+  if (!found) return null;
+  const name = given ?? tool.name;
+  const ceo = headOf(found, pageOf(found.siren));
+  const events = await eventsOf({ names: tool.company?.news ?? [name], tool: tool.name, ceo: ceo?.name }, rss).catch(() => null);
+  return { name, ceo, stock: null, register: registerOf(found), events };
+}
+
 // Everything about the company of a tool; null when it has none. given: the company of tools.json, or else
 // the tool is taken for a company when Wikidata knows one with its name
 export async function companyOf(tool, rss) {
   const given = tool.company;
+  if (given?.coins) return { name: given.name, coins: await coinsOf(given.coins), events: [] };
   const entity = await entityOf(given, tool.name);
-  if (!entity) return null;
+  if (!entity) return frenchCompany(tool, rss);
   const name = given?.name ?? labelOf(entity) ?? tool.name;
+  if (isCoin(entity)) return coinOf(name);
   const names = given?.news ?? [...new Set([labelOf(entity) === `${name} AI` ? `${name} AI` : shortName(name), shortName(name)])];
-  const ceo = await checkCeo(await ceoOf(entity), names, rss);
+  // A French company that Wikidata knows (Galadrim) is in the register too, which gives its CEO when nobody else does (Alstom)
+  const isFromFrance = claims(entity, COUNTRY).some((c) => valueOf(c).id === FRANCE) || claims(entity, SIREN).length > 0;
+  const found = isFromFrance ? await registered(shortName(name), true).catch(() => null) : null;
+  const ceo = await checkCeo(await ceoOf(entity), names, rss) ?? (found && headOf(found, pageOf(found.siren)));
   const symbol = given?.stock ?? await symbolOf(entity);
   const stock = symbol ? await priceOf(symbol).catch(() => null) : null;
   // Google News refuses many searches at once (429): the price and the CEO are shown without the news, which is tried again
   const events = await eventsOf({ names, tool: tool.name, ceo: ceo?.name, listed: stock?.listed }, rss).catch(() => null);
-  return { name, ceo, symbol, stock, events };
+  // The accounts of a listed company are those of its head only
+  const register = found ? { ...registerOf(found), ...(symbol && { accounts: undefined }) } : undefined;
+  const [duns] = claims(entity, DUNS).map(valueOf);
+  return { name, ceo, symbol, stock, register, duns, events };
 }

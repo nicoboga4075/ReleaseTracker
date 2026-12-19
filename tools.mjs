@@ -2,12 +2,13 @@
 // node tools.mjs help (the app, node app.mjs, does the same from the page)
 import { copyFile } from 'node:fs/promises';
 import { extname } from 'node:path';
-import { findTool, forgetTool, makeTool, readTools, removedTools, removeTool, restoreTool, sameCompany, saveTools } from './tools-lib.mjs';
+import { discover } from './site-lib.mjs';
+import { complete, findTool, forgetTool, isBare, makeTool, readTools, removedTools, removeTool, restoreTool, sameCompany, saveTools } from './tools-lib.mjs';
 
 const HELP = `Release Tracker: the tools it follows
 
   node tools.mjs list
-  node tools.mjs add "<name>" [--feed <address>]... [--github <owner/repo>]... [--agent <name>]... [--company <name>] [--color <#hex>] [--logo <picture.png>]
+  node tools.mjs add "<name>" [--feed <address>]... [--github <owner/repo>]... [--agent <name>]... [--company <name>] [--duns <number>] [--color <#hex>] [--logo <picture.png>]
   node tools.mjs remove "<name or id>"
   node tools.mjs restore "<name or id>"
   node tools.mjs forget "<name or id>"
@@ -18,10 +19,12 @@ const HELP = `Release Tracker: the tools it follows
   --github   a GitHub repository: its releases
   --agent    an agent or assistant of the tool, shown with its last piece of news
   --company  the company behind the tool, when it has another name (Microsoft for .NET)
+  --duns     the DUNS number of its company, nine digits (Dun & Bradstreet)
   --color    the color of the tool on the page (one is picked otherwise)
   --logo     a square PNG picture; without one, the page shows the initial of the tool
 
-Without --feed and --github, the page follows the articles of the press about the tool (Google News).
+Without --feed and --github, the official feed and the site of the tool are looked for from its name; when none is found,
+the page follows the articles of the press about it (Google News).
 Then run node build.mjs to rebuild the page.
 
 Examples:
@@ -49,6 +52,7 @@ if (command === 'list') {
     else if (option === '--github') options.repos.push(value);
     else if (option === '--agent') options.agents.push(value);
     else if (option === '--company') options.company = value;
+    else if (option === '--duns') options.duns = value;
     else if (option === '--color') options.color = value;
     else if (option === '--logo') logo = value;
     else fail(`Unknown option: ${option}`);
@@ -59,6 +63,8 @@ if (command === 'list') {
   } catch (error) {
     fail(error.message);
   }
+  const found = isBare(tool) && await discover(tool.name).catch(() => null);
+  if (found) complete(tools, tool, found);
   if (logo) {
     if (extname(logo).toLowerCase() !== '.png') fail(`${logo} is not a PNG picture.`);
     tool.logo = `${tool.id}.png`;

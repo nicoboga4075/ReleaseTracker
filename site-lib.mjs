@@ -1,0 +1,211 @@
+// What a name alone gives: the official feed of a tool or its company, its site, and the products that its site presents.
+// Nothing is written by hand: Feedly, Wikidata and the French register find the feed and the site, and the site tells the rest.
+import { frenchProofs, officialSites, topCoins } from './company-lib.mjs';
+import { feedSource, pressSource, slug } from './tools-lib.mjs';
+
+async function read(url, tries = 2) {
+  const res = await fetch(url, { signal: AbortSignal.timeout(20_000), headers: { 'user-agent': 'release-tracker' } });
+  // Too many questions at once (Wikipedia): asked once more after a pause
+  if (res.status === 429 && tries > 1) {
+    await new Promise((resolve) => { setTimeout(resolve, 10_000); });
+    return read(url, tries - 1);
+  }
+  if (!res.ok) throw new Error(`${url} answered ${res.status}`);
+  return res;
+}
+const SIGNS = { amp: '&', '#038': '&', '#8217': "'", '#039': "'", '#39': "'", rsquo: "'", nbsp: ' ' };
+const textOf = (html) => html.replace(/<[^<>]*>/g, ' ').replace(/&(#?\w{2,6});/g, (all, sign) => SIGNS[sign] ?? all).replaceAll(/[’‘]/g, "'").replace(/\s+/g, ' ').trim();
+const compact = (words) => slug(words).replaceAll('-', '');
+
+// The links of a page, with their words and their whole address
+function linksOf(html, base) {
+  return html.split(/<a\s/).slice(1).flatMap((part) => {
+    const [tag, ...rest] = part.split('>');
+    const href = /href="([^"]+)"/.exec(tag)?.[1];
+    if (!href || !URL.canParse(href, base)) return [];
+    const url = new URL(href.replaceAll('&amp;', '&'), base);
+    url.hash = '';
+    return [{ words: textOf(rest.join('>').split('</a')[0]), url }];
+  });
+}
+
+// mistral.ai and news.mistral.ai have the name of Mistral, pythondigest.ru does not have the one of Python
+const hasDomain = (url, name) => URL.canParse(url) && compact(new URL(url).host.split('.').at(-2) ?? '') === compact(name);
+
+// The feed that Feedly knows under the name of the tool ("Meta Newsroom" for Meta): the one of its own site, or one that many people read
+const READERS = 10_000;
+const domainOf = (url) => new URL(url).host.split('.').slice(-2).join('.');
+const FEED_WORDS = new Set(['the', 'official', 'newsroom', 'news', 'blog', 'feed', 'rss', 'latest']);
+async function namedFeed(name, site) {
+  const { results = [] } = await (await read(`https://cloud.feedly.com/v3/search/feeds?count=10&query=${encodeURIComponent(name)}`)).json();
+  const isNamed = ({ title = '' }) => slug(title).split('-').filter((w) => !FEED_WORDS.has(w)).join('') === compact(name);
+  // asml.fi is not the site of ASML when asml.com is
+  const isOwn = (feed) => hasDomain(feed, name) && (!site || domainOf(site) === domainOf(feed));
+  return results.find((r) => r.feedId?.startsWith('feed/http') && isNamed(r) && (r.subscribers >= READERS || isOwn(r.feedId.slice(5))))?.feedId.slice(5);
+}
+
+// The site of a French company that Wikidata does not know (Soft Concept): an address made of its name counts only when its
+// home page or its legal notice writes its number in the register, or the postcode of its head office
+const NOTICE = /mentions-?legales|legal/i;
+async function provenSite(host, name, { siren, postcode }) {
+  const home = await read(`https://www.${host}/`).catch(() => read(`https://${host}/`));
+  const html = await home.text();
+  const notices = [...new Set(linksOf(html, home.url).filter(({ url }) => url.host === new URL(home.url).host && NOTICE.test(url.pathname) && !/\.\w{2,4}$/.test(url.pathname)).map(({ url }) => url.href))].slice(0, 2);
+  const others = await Promise.all(notices.map((url) => read(url).then((r) => r.text()).catch(() => '')));
+  const words = [html, ...others].map(textOf).join(' ');
+  const isProven = words.replace(/[\s.]/g, '').includes(siren) || (compact(words).includes(compact(name)) && new RegExp(String.raw`(?<!\d)${postcode}(?!\d)`).test(words));
+  if (!isProven) throw new Error(`${host} is the site of somebody else`);
+  return home.url;
+}
+async function guessedSites(name) {
+  const proofs = await frenchProofs(name);
+  if (!proofs) return [];
+  const words = [...new Set([slug(name), compact(name)])];
+  const hosts = [...words.flatMap((w) => ['com', 'fr', 'ai', 'io'].map((end) => `${w}.${end}`)), ...['group.com', 'groupe.com', 'groupe.fr'].map((end) => `${slug(name)}-${end}`)];
+  return (await Promise.allSettled(hosts.map((host) => provenSite(host, name, proofs)))).filter((s) => s.status === 'fulfilled').map((s) => s.value);
+}
+
+// The sites of the company with this name
+async function sitesOf(name) {
+  const official = await officialSites(name).catch(() => []);
+  return official.length ? official : guessedSites(name);
+}
+// What a site offers to follow: its feed, and its changelog when the plugin of WordPress makes it
+async function followable(address, name) {
+  const res = await read(address);
+  const html = await res.text();
+  // A site that does not write the name is the one of somebody else
+  if (!compact(textOf(html)).includes(compact(name))) return null;
+  const feed = (html.match(/<link\s[^<>]*>/g) ?? []).filter((l) => /(?:rss|atom)\+xml/.test(l)).map((l) => /href="([^"]+)"/.exec(l)?.[1]).find((l) => l && !l.includes('/comments/'));
+  const sources = [];
+  const changelog = linksOf(html, res.url).find(({ url }) => url.pathname.includes('changelog'))?.url.href;
+  if (changelog && (await (await read(changelog)).text()).includes('cha-release-item')) sources.push({ type: 'wordpress-changelog', name: 'its changelog', url: changelog });
+  // A feed without an article says nothing
+  const address2 = feed && new URL(feed, res.url).href;
+  if (address2 && /<(?:item|entry)[\s>]/.test(await (await read(address2)).text())) sources.push(feedSource(address2));
+  if (!sources.length) {
+    // Without a feed, its articles are in its sitemap (Galadrim)
+    const { host, origin } = new URL(res.url);
+    const sections = [...new Set(linksOf(html, res.url).filter(({ url }) => url.host === host).map(({ url }) => SECTION.exec(url.pathname)?.[0]).filter(Boolean))].slice(0, 4);
+    const lists = sections.length ? await articlesIn(origin, sections.map((section) => `${origin}${section}`)) : [];
+    const [best] = lists.sort((a, b) => b.list.length - a.list.length);
+    if (best?.list.length >= FEWEST) sources.push({ type: 'site-articles', name: `the articles of ${host}`, url: best.address });
+  }
+  return sources.length ? { site: new URL(res.url).origin, sources } : null;
+}
+
+// The newest articles of a part of a site (its blog, its news), from its sitemap: their addresses, with the date of their last change
+const SECTION = /^\/(?:[a-z]{2}\/)?(?:blog|news|newsroom|actualites|articles|press-releases[\w-]*|communiques[\w-]*)\//;
+const ARTICLES = 30;
+const FEWEST = 3;
+// The month in an address (/2026/12/) is the one of the article: changed later, its day is not known
+const isOfItsMonth = ({ url, changed }) => {
+  const [, year, month] = /\/(20\d\d)\/(\d{1,2})\//.exec(url) ?? [];
+  return !year || changed.startsWith(`${year}-${month.padStart(2, '0')}`);
+};
+export const articlesOf = async (address) => (await articlesIn(new URL(address).origin, [address]))[0].list;
+async function articlesIn(origin, addresses) {
+  const robots = await read(`${origin}/robots.txt`).then((r) => r.text()).catch(() => '');
+  const queue = [/^sitemap:\s*(https:\S+)/im.exec(robots)?.[1] ?? `${origin}/sitemap.xml`];
+  const found = [];
+  // An index gives other sitemaps: ten at most are read
+  for (let i = 0; i < queue.length && i < 10; i += 1) {
+    const xml = await (await read(queue[i])).text();
+    const places = xml.split(/<(?:url|sitemap)>/).slice(1).map((part) => ({ url: /<loc>\s*([^<\s]+)/.exec(part)?.[1] ?? '', changed: /<lastmod>\s*([^<\s]+)/.exec(part)?.[1] }));
+    if (xml.includes('<sitemapindex')) queue.push(...places.map((p) => p.url).filter((u) => u.startsWith(origin)));
+    else found.push(...places.filter((p) => p.changed && isOfItsMonth(p)));
+  }
+  found.sort((a, b) => b.changed.localeCompare(a.changed));
+  return addresses.map((address) => ({ address, list: found.filter((p) => p.url.startsWith(address) && p.url.length > address.length).slice(0, ARTICLES) }));
+}
+
+// "Crypto", "Cryptomonnaies", "Cryptocurrencies": all of them, and not one company
+const COINS = /^crypto(?:s|monnaies?|currency|currencies)?$/;
+async function allCoins(name) {
+  const french = /monnaie/i.test(name);
+  const words = french ? 'intitle:cryptomonnaies OR intitle:cryptomonnaie OR intitle:bitcoin OR intitle:ethereum' : 'intitle:crypto OR intitle:bitcoin OR intitle:ethereum';
+  return { sources: [{ ...pressSource(name), query: words, french }], company: { name: 'Cryptocurrencies', coins: await topCoins() } };
+}
+
+// What to add to a tool that has only a name; null when nothing is found: it then follows the press
+export async function discover(name) {
+  if (COINS.test(slug(name))) return allCoins(name);
+  const sites = await sitesOf(name).catch(() => []);
+  const own = sites.find((s) => hasDomain(s, name));
+  const feed = await namedFeed(name, own).catch(() => null);
+  if (feed) return { sources: [feedSource(feed)], found: true, ...(own && { site: new URL(own).origin }) };
+  for (const address of sites.slice(0, 4)) {
+    const found = await followable(address, name).catch(() => null);
+    if (found) return { ...found, found: true };
+  }
+  // The press of its country speaks more of a French company (ChapsVision)
+  if (await frenchProofs(name).catch(() => null)) return { sources: [{ ...pressSource(name), french: true }] };
+  return null;
+}
+
+// For a company whose site cannot be read (ChapsVision), what its page of Wikipedia gives: the products and the subsidiaries
+// of its box, and the product that a sentence calls its own ("Sa plateforme ArgonOS")
+const BOX = /^\s*\|\s*(?:produits?|products?|filiales?|subsidiaries|subsid)\s*=(.*(?:\n(?!\s*(?:\||\}\})).*)*)/gim;
+const ITS = /(?<!\p{L})(?:sa|son|its) (?:plateforme|logiciel|solution|application|platform|software) (\p{Lu}[\p{L}\p{N}]+)/giu;
+export async function productsOfWikipedia(name) {
+  for (const language of ['fr', 'en']) {
+    const query = new URLSearchParams({ action: 'query', format: 'json', redirects: '1', prop: 'revisions', rvprop: 'content', rvslots: 'main', titles: name });
+    const { query: { pages } } = await (await read(`https://${language}.wikipedia.org/w/api.php?${query}`)).json();
+    const [page] = Object.values(pages);
+    const wiki = (page.revisions?.[0].slots.main['*'] ?? '').replace(/<ref[^<>]*\/>|<ref[\s\S]*?<\/ref>/g, '').replace(/\[\[(?:[^[\]|]*\|)?([^[\]|]*)\]\]/g, '$1').replaceAll("'''", '');
+    // A wind or a game is not a company
+    if (!/\{\{\s*infobox (?:entreprise|société|company)/i.test(wiki)) continue;
+    const said = [...wiki.matchAll(ITS)].map((m) => m[1]).filter((product) => /^\p{Lu}/u.test(product));
+    const boxed = [...wiki.matchAll(BOX)].flatMap((m) => m[1].split(/<br\s*\/?>|[\n*,{}|]/)).map(textOf).filter((product) => product.length > 2 && isName(product));
+    const url = `https://${language}.wikipedia.org/wiki/${encodeURIComponent(page.title.replaceAll(' ', '_'))}`;
+    const list = [...new Set([...said, ...boxed])].slice(0, 15).map((product) => ({ name: product, url }));
+    if (list.length) return list;
+  }
+  return [];
+}
+
+// The products that a site presents: a link whose words are the address of its page ("Découvrir Net Survey" opens /net-survey/),
+// and a product with a word more in two headings (Ethnos AI). Words that the site also writes in lower case, with or without
+// initials, are no name (Audit RH), nor is the name of the company with a word more (Bassetti France)
+const PAGES = 40;
+// The pages that every site has
+const ASIDE = /legal|privacy|cookie|contact|terms|conditions|careers|carrieres|sitemap|about/i;
+const INVITES = /^(?:découvrir|découvrez|discover|explore|learn more about|en savoir plus sur) /i;
+const isName = (words) => words.split(' ').every((w) => /^[\p{Lu}\d]/u.test(w)) && words.split(' ').length < 4;
+async function pagesOf(site) {
+  const home = await read(site);
+  const html = await home.text();
+  const { host } = new URL(home.url);
+  const urls = [...new Set(linksOf(html, home.url).map(({ url }) => url).filter((u) => u.host === host && !/\.\w{2,4}$/.test(u.pathname)).map((u) => u.href))].slice(0, PAGES);
+  const pages = [{ html, url: home.url }];
+  // Five at once, so that the site is not hurried
+  for (let i = 0; i < urls.length; i += 5) {
+    const some = await Promise.all(urls.slice(i, i + 5).map((url) => read(url).then(async (r) => ({ html: await r.text(), url })).catch(() => null)));
+    pages.push(...some.filter(Boolean));
+  }
+  return pages;
+}
+export async function productsOfSite(site, tool) {
+  const pages = await pagesOf(site);
+  const lower = new Set(pages.flatMap((p) => textOf(p.html.replace(/<(script|style)[\s\S]*?<\/\1>/g, ' ')).match(/(?<![\p{L}\p{N}])\p{Ll}[\p{L}\p{N}]*/gu) ?? []));
+  const isOwn = (name) => name.toLowerCase().split(/[ '-]/).some((w) => /\p{L}/u.test(w) && !lower.has(w));
+  const withoutInitials = (name) => name.replace(/(?<![\p{L}\p{N}])\p{Lu}{2,4}(?![\p{L}\p{N}])/gu, '');
+  const isOther = (name) => !slug(name).startsWith(slug(tool)) && ![...found.values()].some((p) => p.name === name);
+  const found = new Map();
+  for (const { words, url } of pages.flatMap((p) => linksOf(p.html, p.url))) {
+    const name = words.replace(INVITES, '');
+    const last = url.pathname.split('/').filter(Boolean).at(-1) ?? '';
+    if (ASIDE.test(last)) continue;
+    const isInvited = name !== words || withoutInitials(name).trim().includes(' ');
+    // Mobi-Survey 2 is at /mobi-survey/
+    const isPage = last && [compact(name), compact(name.replace(/ \d+$/, ''))].includes(compact(last));
+    if (isInvited && isPage && isName(name) && isOwn(withoutInitials(name)) && isOther(name) && !found.has(compact(last))) found.set(compact(last), { name, url: url.href });
+  }
+  const headings = pages.flatMap((p) => [...p.html.matchAll(/<h[1-6][\s>]([\s\S]*?)<\/h[1-6]>/g)].map((m) => ({ words: textOf(`<${m[1]}`), url: p.url })));
+  for (const { name } of [...found.values()]) {
+    const more = new RegExp(String.raw`(?<![\p{L}\p{N}])${name.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)} \p{Lu}[\p{L}\p{N}]+`, 'gu');
+    const seen = Map.groupBy(headings.flatMap((h) => (h.words.match(more) ?? []).map((product) => ({ product, url: h.url }))), (h) => h.product);
+    for (const [product, list] of seen) if (list.length > 1) found.set(compact(product), { name: product, url: list[0].url });
+  }
+  return [...found.values()].slice(0, 15);
+}

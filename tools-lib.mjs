@@ -78,9 +78,16 @@ const compact = (name) => slug(name).replaceAll('-', '');
 // A feed or a repository without what does not change it: https or http, www, the case, the last slash
 function sameAddress(source) {
   if (source.type === 'github') return `github ${source.repo.toLowerCase()}`;
-  if (!source.feed) return null;
+  if (!source.feed) return `${source.type} ${source.query ?? source.account ?? source.url}`;
   const url = new URL(source.feed);
   return `feed ${url.host.toLowerCase().replace(/^www\./, '')}${url.pathname.replace(/\/$/, '')}${url.search}`;
+}
+
+// Adds to a tool what its name gave (site-lib.mjs), without the sources that another tool already follows
+export function complete(tools, tool, { sources, company, ...more }) {
+  const isFree = (source) => !tools.some((t) => t.sources.some((s) => sameAddress(s) === sameAddress(source)));
+  const free = sources.filter(isFree);
+  if (free.length) Object.assign(tool, more, { sources: free, ...(company && !tool.company && { company }) });
 }
 
 // The name of a tool, that no other tool has; throws a sentence for the user
@@ -104,7 +111,7 @@ function checkSources(tools, sources) {
 }
 
 // The source of a feed, read through Feedly
-function feedSource(feed) {
+export function feedSource(feed) {
   let url;
   try {
     url = new URL(feed);
@@ -123,7 +130,7 @@ function githubSource(given) {
 }
 
 // The articles of the press about a tool without a repository or a feed (ASML has neither)
-function pressSource(name) {
+export function pressSource(name) {
   const words = encodeURIComponent(`"${name}"`);
   return { type: 'press', name: 'Google News (articles of the press)', url: `https://news.google.com/search?q=${words}`, query: name };
 }
@@ -140,10 +147,17 @@ function checkCompany(company) {
   return company.trim();
 }
 
+// The DUNS number of its company, that only Dun & Bradstreet gives: nine digits, often written 12-345-6789
+function checkDuns(duns) {
+  const digits = duns.replace(/[\s-]/g, '');
+  if (digits && !/^\d{9}$/.test(digits)) throw new Error(`${duns.trim()} is not a DUNS number: it has nine digits, as 12-345-6789.`);
+  return digits;
+}
+
 // The names of a company: Alphabet (Google) is also Alphabet, and Google
 function companyNames({ name, news = [] }) {
-  const inside = /\(([^)]+)\)/.exec(name)?.[1];
-  return [name, name.replace(/\([^)]*\)/, ''), inside, ...news].map((n) => n?.trim()).filter(Boolean);
+  const inside = /\(([^()]+)\)/.exec(name)?.[1];
+  return [name, name.replace(/\([^()]*\)/, ''), inside, ...news].map((n) => n?.trim()).filter(Boolean);
 }
 // The company of a new tool when other tools already have it, with a sentence for the user; null when none has.
 // Google, Google Cloud, and any tool whose company is given as Google: all have the one of Gemini.
@@ -164,14 +178,16 @@ export function sameCompany(tools, tool, found = {}) {
   return { company, text: `${alias} is already ${parts.join(', and ')}.` };
 }
 
+// The articles about its name, that a tool follows when it has no other source
+const isOwnPress = (source, name) => source.type === 'press' && source.query === name;
 // What the page can change in a tool: its name, its repository, its feed, the agents and the company given by hand.
 // Its other sources (the reader of the Claude changelog, the articles of a site about several tools) stay as they are
 const isPlain = { github: (s) => s.type === 'github', feed: (s) => s.type === 'feedly' && !s.match && !s.kind && !s.upcoming };
-export function fieldsOf({ id, name, sources, agents = [], company }) {
+export function fieldsOf({ id, name, sources, agents = [], company, duns = '' }) {
   const repo = sources.find(isPlain.github);
   const feed = sources.find(isPlain.feed);
-  const others = sources.filter((s) => s !== repo && s !== feed && s.type !== 'press').length;
-  return { id, name, repo: repo?.repo ?? '', feed: feed?.feed ?? '', agents, company: company?.name ?? '', others };
+  const others = sources.filter((s) => s !== repo && s !== feed && !isOwnPress(s, name)).length;
+  return { id, name, repo: repo?.repo ?? '', feed: feed?.feed ?? '', agents, company: company?.name ?? '', duns, others };
 }
 // Puts the new source in the place of the old one; the same one stays as it is, none takes it away
 function swap(sources, old, source) {
@@ -184,11 +200,11 @@ function setOrDelete(tool, field, value) {
   else delete tool[field];
 }
 // The tool with its new fields; it keeps its id, its color and its place. Throws an Error with a sentence for the user
-export function editTool(tools, id, { name = '', repo = '', feed = '', agents = [], company = '' }) {
+export function editTool(tools, id, { name = '', repo = '', feed = '', agents = [], company = '', duns = '' }) {
   const old = tools.find((t) => t.id === id);
   const others = tools.filter((t) => t !== old);
   const tool = { ...old, name: checkName(others, name) };
-  const before = old.sources.filter((s) => s.type !== 'press');
+  const before = old.sources.filter((s) => !isOwnPress(s, old.name));
   const withRepo = swap(before, before.find(isPlain.github), repo.trim() ? githubSource(repo.trim()) : null);
   const sources = swap(withRepo, before.find(isPlain.feed), feed.trim() ? feedSource(feed.trim()) : null);
   const added = sources.filter((s) => !before.includes(s));
@@ -201,14 +217,17 @@ export function editTool(tools, id, { name = '', repo = '', feed = '', agents = 
   }
   const named = checkAgents(agents);
   setOrDelete(tool, 'agents', named.length ? named : null);
+  setOrDelete(tool, 'duns', checkDuns(duns));
   const maker = checkCompany(company);
   // The same company keeps its Wikidata number and its share
   if (maker !== (old.company?.name ?? '')) setOrDelete(tool, 'company', maker ? { name: maker } : null);
   return tool;
 }
 
+// A tool that has only its name
+export const isBare = (tool) => tool.sources.every((s) => isOwnPress(s, tool.name));
 // A new tool from a name, feeds, GitHub repositories, the names of its agents and assistants, its company, and a color; throws an Error with a sentence for the user
-export function makeTool(tools, { name: given = '', feeds = [], repos = [], agents = [], company = '', color }) {
+export function makeTool(tools, { name: given = '', feeds = [], repos = [], agents = [], company = '', duns = '', color }) {
   const name = checkName(tools, given);
   const id = /^[a-z]/.test(slug(name)) ? slug(name) : `t-${slug(name)}`;
   const tool = { id, name, color: COLORS[tools.length % COLORS.length], sources: [] };
@@ -222,6 +241,7 @@ export function makeTool(tools, { name: given = '', feeds = [], repos = [], agen
   if (named.length) tool.agents = named;
   const maker = checkCompany(company);
   if (maker) tool.company = { name: maker };
+  setOrDelete(tool, 'duns', checkDuns(duns));
   const repo = tool.sources.find((s) => s.type === 'github')?.repo;
   if (repo) tool.logoUrl = accountLogo(repo);
   if (color) {

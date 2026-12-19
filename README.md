@@ -60,18 +60,35 @@ The company behind each tool, once when it has several (Microsoft and .NET).
 |---|---|---|---|
 | Price of the share, with its lowest and highest | Now, the day and the last 12 months (or since its listing) | Yahoo Finance | Every minute while the page is open |
 | CEO, and since when | Now | Wikidata, or the press when Wikidata is late | Every 6 hours |
+| City, size, SIREN, SIRET and last accounts of a French company, and its CEO when Wikidata does not know it (Soft Concept) | Now | [French register of companies](https://annuaire-entreprises.data.gouv.fr) | Every 6 hours |
 | Change of CEO, listing on the stock market | Last 6 months | Google News | Every 6 hours |
 | Acquisitions | Last 18 months | Google News | Every 6 hours |
 
+The DUNS number comes from Wikidata, which rarely has it. Otherwise the card of a French company opens the free search of Dun & Bradstreet, and the number found there goes in **Edit**, **More options** (or `--duns`). The card of a French company also links to its page on Pappers, Societe.com and Infogreffe. These sites are only opened by a click: the page reads nothing from them.
+
 The news of the companies is chosen by its titles: open it to check.
+
+#### Services that are not used
+
+Release Tracker asks nothing of these three, which are one family:
+
+| Service | What it is | Why it is not used |
+|---|---|---|
+| Clearbit | Data about companies, bought by HubSpot at the end of 2023 | Its offer is being merged into HubSpot: its address for logos no longer answers |
+| Breeze Intelligence | What Clearbit became inside HubSpot | It completes the records of customers kept in HubSpot, and is paid with credits |
+| [HubSpot](https://www.hubspot.com) | A CRM, to manage customers | It needs an account and a key, when Release Tracker works without any |
+
+Wikidata and the French register give the site, the SIREN and the SIRET without them.
 
 ### The gear
 
-The gear next to **Tools** opens the list of all your tools. When this list is too long for the window, the page only counts the last ones (**… 4 more tools**), so that the kinds of news stay in view.
+The gear next to **Tools** opens the list of all your tools. When this list is too long for the window, the one on the left scrolls, so that the kinds of news stay in view.
 
-- **Add a tool**: only its name is required. Its GitHub repository and the address of its feed are optional. **Find on GitHub** and **Find on Feedly** look for them from the name: click an answer to fill the field. The arrow beside an answer or a filled field opens its page on GitHub or Feedly, to check it first. With neither, the page follows the articles of the press about it, found by Google News (ASML, which has no feed).
+- **Add a tool**: only its name is required. Its GitHub repository and the address of its feed are optional. **Find on GitHub** and **Find on Feedly** look for them from the name: click an answer to fill the field. The arrow beside an answer or a filled field opens its page on GitHub or Feedly, to check it first.
+- With a name alone, the page looks for the rest by itself (`site-lib.mjs`): the official feed that Feedly knows (Meta), or else the site of the company (Wikidata, or else an address made of its name, kept only when its legal notice writes its number in the French register) with its feed (Bassetti), its changelog (Soft Concept) or the articles of its sitemap (Galadrim), and the products that this site presents (Ethnos, Web Reports), read once a day. When its site cannot be read, its products and subsidiaries come from its page of Wikipedia (ArgonOS and Sinequa, of ChapsVision). When nothing is found, it follows the articles of the press about it, found by Google News (ASML).
+- **Crypto** or **Cryptomonnaies** follows the press about them, with the prices of the eight most valuable ones. A single one also has its price, by its own name (Bitcoin, Solana).
 - When the company of a new tool is already followed (Google, with Gemini), the page asks first. Added anyway, the tools share one card on the Companies page.
-- **Edit** changes the name of a tool, its repository, its feed, its agents or its company. Its other sources stay the same. When a new address cannot be read, the tool stays as it was.
+- **Edit** changes the name of a tool, its repository, its feed, its agents, its company or its DUNS number. Its other sources stay the same. When a new address cannot be read, the tool stays as it was.
 - **Remove** stops following a tool, and it goes to the end of the list: **Add back** follows it again, as it was. **Forget** takes away for good a tool that you had added.
 - **Update now** reads every tool again at once.
 - **Stop the app** stops the app and closes its port.
@@ -95,7 +112,7 @@ node tools.mjs help
 ```
 
 - `--github owner/repo`: the releases of a GitHub repository.
-- `--feed <address>`: a feed (RSS or Atom), read through Feedly, with its pictures.
+- `--feed <address>`: a feed (RSS or Atom), read through Feedly, with its pictures. When its last article on Feedly is two weeks old, an RSS feed is read on its site too.
 - `--agent <name>`: an agent or assistant of the tool (several times for several); the page has a field for them too.
 - `--company <name>`: the company behind the tool, when it has another name (Microsoft for .NET). Without it, the tool is taken for a company when Wikidata knows one with its name.
 - `--color #RRGGBB` and `--logo picture.png` are optional: without a logo, the page shows the initial of the tool.
@@ -129,6 +146,8 @@ No name is written by hand in `tools.json`. The field of the page, or `--agent`,
 A source of `tools.json` can also be:
 
 - `"type": "rss"`, with `"feed"`: a feed read directly, for a site that Feedly does not know (NewsIA).
+- `"type": "wordpress-changelog"`, with `"url"`: a page made by the changelog plugin of WordPress (Soft Concept).
+- `"type": "site-articles"`, with `"url"`: the part of a site that holds its articles, for a site without a feed (`https://galadrim.fr/blog/`).
 - `"type": "github-account"`, with `"account"`: the repositories that a GitHub account created in the last year, from 1,000 stars.
 - `"match"`: a regular expression; only the entries whose title matches it are kept, for a site about several tools (TestingCatalog, NewsIA).
 - `"upcoming": true`: its articles about what is prepared or tested go to **Coming soon**.

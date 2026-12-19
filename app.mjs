@@ -8,7 +8,8 @@ import { createServer } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { priceOf } from './company-lib.mjs';
-import { asideTools, editTool, fieldsOf, forgetTool, makeTool, readTools, removedTools, removeTool, restoreTool, sameCompany, saveTools } from './tools-lib.mjs';
+import { discover } from './site-lib.mjs';
+import { asideTools, complete, editTool, fieldsOf, forgetTool, isBare, makeTool, pressSource, readTools, removedTools, removeTool, restoreTool, sameCompany, saveTools } from './tools-lib.mjs';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 const DIST = join(ROOT, 'dist');
@@ -96,6 +97,13 @@ async function addIcon(tool) {
   if (icon) tool.logoUrl = icon;
 }
 
+// Builds the page with a new tool, and counts its news
+async function buildOne({ id }) {
+  await build([id]);
+  const data = JSON.parse(await readFile(join(DIST, 'data.json'), 'utf8'));
+  return { data, count: data.entries.filter((e) => e.tool === id || e.also?.includes(id)).length };
+}
+
 async function addTool(req, res, tools) {
   let tool;
   let anyway;
@@ -106,6 +114,9 @@ async function addTool(req, res, tools) {
   } catch (error) {
     return send(res, 400, { error: error.message });
   }
+  // With its name alone, its feed and its site are looked for
+  const found = isBare(tool) && await discover(tool.name).catch(() => null);
+  if (found) complete(tools, tool, found);
   // Its company is already followed: the page asks first, then the tools share one card of company
   const lastBuild = await readFile(join(DIST, 'data.json'), 'utf8').then(JSON.parse).catch(() => ({ tools: [] }));
   const same = sameCompany(tools, tool, Object.fromEntries(lastBuild.tools.map((t) => [t.id, t.company?.name])));
@@ -114,17 +125,23 @@ async function addTool(req, res, tools) {
   await addIcon(tool);
   const aside = await asideTools();
   await saveTools([...tools, tool]);
-  await build([tool.id]);
-  const data = JSON.parse(await readFile(join(DIST, 'data.json'), 'utf8'));
-  const found = data.entries.filter((e) => e.tool === tool.id || e.also?.includes(tool.id)).length;
-  if (!found) {
+  let { data, count } = await buildOne(tool);
+  // Its site answered a moment ago: a failure that passes must not leave it for the press
+  if (!count && found) ({ data, count } = await buildOne(tool));
+  if (!count && found) {
+    // What its name gave has no news: the articles of the press are left
+    tool.sources = [pressSource(tool.name)];
+    await saveTools([...tools, tool]);
+    ({ data, count } = await buildOne(tool));
+  }
+  if (!count) {
     // Nothing could be read: the tool is not kept, and the tools set aside are as before
     await saveTools(tools, aside);
     await build([]);
     return send(res, 422, { error: `Nothing was found for ${tool.name} at these addresses: check them and try again.` });
   }
   const failed = data.tools.find((t) => t.id === tool.id).failed.map((f) => f.name);
-  return send(res, 201, { name: tool.name, found, failed });
+  return send(res, 201, { name: tool.name, found: count, failed });
 }
 
 // Changes a tool that is followed; when one of its new sources cannot be read, the tool stays as it was
@@ -215,7 +232,7 @@ let prices = { at: 0, list: {} };
 async function readPrices() {
   if (Date.now() - prices.at < MINUTE) return prices.list;
   const { tools } = JSON.parse(await readFile(join(DIST, 'data.json'), 'utf8'));
-  const symbols = [...new Set(tools.map((t) => t.company?.symbol).filter(Boolean))];
+  const symbols = [...new Set(tools.flatMap(({ company }) => [company?.symbol, ...(company?.coins ?? []).map((c) => c.symbol)]).filter(Boolean))];
   const found = await Promise.all(symbols.map(async (symbol) => [symbol, await priceOf(symbol).catch(() => prices.list[symbol])]));
   prices = { at: Date.now(), list: Object.fromEntries(found.filter(([, stock]) => stock)) };
   return prices.list;
@@ -318,7 +335,7 @@ const listen = (wanted) => new Promise((resolve, reject) => {
 });
 
 // The files of the app itself: build.mjs and page.html are read again at each build, these only when the app starts
-const CODE = ['app.mjs', 'company-lib.mjs', 'tools-lib.mjs'].map((name) => join(ROOT, name));
+const CODE = ['app.mjs', 'company-lib.mjs', 'site-lib.mjs', 'tools-lib.mjs'].map((name) => join(ROOT, name));
 const isValid = (path) => new Promise((resolve) => {
   execFile(process.execPath, ['--check', path], { windowsHide: true }, (error) => resolve(!error));
 });

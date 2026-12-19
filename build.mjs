@@ -5,7 +5,8 @@
 import { existsSync } from 'node:fs';
 import { cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { agentsInNews, agentsInPress, productsInNews } from './agents-lib.mjs';
-import { companyOf, lowerWords, oneOf, priceOf, search } from './company-lib.mjs';
+import { coinsOf, companyOf, lowerWords, oneOf, priceOf, search } from './company-lib.mjs';
+import { articlesOf, productsOfSite, productsOfWikipedia } from './site-lib.mjs';
 import { readTools } from './tools-lib.mjs';
 
 // The version of the app, as on its GitHub release: the one of package.json
@@ -165,12 +166,25 @@ function readingTime(html) {
 
 // Feedly reads the feeds of the sites every few minutes and keeps their pictures: its public API
 // gives the latest 50 entries of a feed without an account.
+// Feedly can stop reading a feed without a word (the one of Bassetti, for six months): when its last article is
+// two weeks old, the feed is read on its site too, for the articles that came out since
+const LATE = 14 * 86_400_000;
+async function withNewest(feed, type, items) {
+  const newest = Math.max(0, ...items.map((e) => e.date.getTime()));
+  if (now - newest < LATE) return items;
+  const own = await rss(feed).catch((error) => {
+    // Feedly has nothing either: the source could not be read
+    if (!items.length) throw error;
+    return [];
+  });
+  return [...own.filter((e) => e.date.getTime() > newest).map((e) => ({ ...e, type })), ...items];
+}
 function feedly(feed, type) {
   return async () => {
     const stream = encodeURIComponent(`feed/${feed}`);
     const api = `https://cloud.feedly.com/v3/streams/contents?count=100&streamId=${stream}`;
     const { items = [] } = await (await get(api)).json();
-    return items.map((item) => ({
+    return withNewest(feed, type, items.map((item) => ({
       title: text(item.title ?? ''),
       url: item.canonicalUrl ?? item.alternate?.[0]?.href ?? '',
       date: new Date(item.published),
@@ -178,7 +192,7 @@ function feedly(feed, type) {
       image: isAddress(item.visual?.url) ? thumbnail(item.visual.url) : undefined,
       read: type ? readingTime(item.content?.content) : undefined,
       type,
-    }));
+    })));
   };
 }
 
@@ -206,7 +220,7 @@ async function githubAccount(account) {
   return Promise.all(items.map(async (repo) => {
     const readme = await get(`https://raw.githubusercontent.com/${repo.full_name}/HEAD/README.md`).then((r) => r.text()).catch(() => '');
     // Its name as its README writes it (Rattle for rattle)
-    const heading = /^# +(.+)$/m.exec(readme)?.[1].trim() ?? '';
+    const heading = /^# (.+)$/m.exec(readme)?.[1].trim() ?? '';
     const name = signless(heading) === signless(repo.name) ? heading : repo.name;
     return {
       title: `${ON_GITHUB}${name}`,
@@ -221,7 +235,7 @@ async function githubAccount(account) {
 // The paragraph of a README that says what the project is ("Rattle is a..."), or else its first one
 function presentation(readme, name) {
   const paragraphs = readme.split(/\r?\n\s*\r?\n/).map((p) => p.trim()).filter((p) => /^[\p{L}*_`[]/u.test(p) && !p.startsWith('[!'))
-    .map((p) => p.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]/g, ''));
+    .map((p) => p.replace(/\[([^[\]]*)\]\([^()]*\)/g, '$1').replace(/[*_`]/g, ''));
   return (paragraphs.find((p) => p.toLowerCase().startsWith(`${name.toLowerCase()} is `)) ?? paragraphs[0] ?? '').replace(/(?: with the following \w+)?:$/, '.');
 }
 
@@ -233,7 +247,7 @@ function field(xml, tag) {
   return xml.slice(start + tag.length + 2, end).replace('<![CDATA[', '').replace(']]>', '');
 }
 
-// The articles of an RSS feed read directly, for a site that Feedly does not know
+// The articles of an RSS feed read directly, for a site that Feedly does not know or no longer reads
 async function rss(feed) {
   const xml = await (await get(feed)).text();
   return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].map(([, item]) => {
@@ -249,19 +263,60 @@ async function rss(feed) {
   });
 }
 
+// A page made by the changelog plugin of WordPress (Soft Concept): one block for each version of a product
+async function wordpressChangelog(url) {
+  const html = await (await get(url)).text();
+  return withoutCode(html).split('<div class="cha-release-item"').slice(1).map((block) => {
+    const part = (pattern) => text(pattern.exec(block)?.[1] ?? '');
+    const image = /<img[^>]* src="([^"]+)"/.exec(block)?.[1];
+    return {
+      title: `${part(/class="cha-release-title">([\s\S]*?)<\/h2>/)} ${part(/class="cha-version-badge">([^<]*)/)}`,
+      url: decode(/class="cha-release-title"><a href="([^"]+)"/.exec(block)?.[1] ?? url),
+      date: day(part(/class="cha-release-date">([^<]*)/)),
+      summary: shorten(part(/<p>([\s\S]*?)<\/p>/)),
+      image: isAddress(image) ? image : undefined,
+    };
+  });
+}
+
+// The articles of a site without a feed (Galadrim), each read on its page once: its title, its day, its summary and its picture
+const metaOf = (html, name) => {
+  const tag = (html.match(/<meta\s[^<>]*>/g) ?? []).find((m) => m.includes(`"${name}"`));
+  return text(decode(/content="([^"]*)"/.exec(tag ?? '')?.[1] ?? ''));
+};
+async function siteArticles(address, tool) {
+  const known = new Map(lastBuild.entries.filter((e) => e.tool === tool.id).map((e) => [e.url, e]));
+  const list = await Promise.all((await articlesOf(address)).map(async ({ url, changed }) => {
+    const before = known.get(url);
+    if (before) return { ...before, date: new Date(before.date) };
+    const html = await get(url).then((r) => r.text()).catch(() => '');
+    const published = /"datePublished"\s*:\s*"([^"]+)"/.exec(html)?.[1] || metaOf(html, 'article:published_time') || (/\/20\d\d\/\d{1,2}\//.test(url) && html && changed);
+    const image = metaOf(html, 'og:image');
+    return published && { title: metaOf(html, 'og:title'), url, date: new Date(published), summary: shorten(metaOf(html, 'og:description')), image: isAddress(image) ? image : undefined, read: readingTime(inside(withoutCode(html), 'article')), type: 'article' };
+  }));
+  const articles = list.filter(Boolean);
+  if (list.length && !articles.length) throw new Error(`no article of ${address} could be read`);
+  return articles;
+}
+
 // The articles of the press whose title has this name, for a tool without a feed; their pages are behind
 // Google News, so their reading time is not known (0)
 const pressKept = new Set();
-async function press(name, tool) {
-  const articles = await search(`intitle:"${name}"`, rss).catch((error) => {
+async function press({ query, french }, tool) {
+  // Several words (all the cryptocurrencies) are already a search
+  const isSearch = query.startsWith('intitle:');
+  const words = isSearch ? query : `intitle:"${query}"`;
+  // The name of a French company is searched in both languages
+  const languages = french && !isSearch ? [true, false] : [Boolean(french)];
+  const articles = await Promise.all(languages.map((inFrench) => search(words, rss, 183, inFrench))).then((lists) => lists.flat()).catch((error) => {
     // Refused for now: those of the last build
     const kept = lastBuild.entries.filter((e) => e.tool === tool.id && e.site);
     if (!kept.length) throw error;
     pressKept.add(tool.id);
     return kept;
   });
-  const inTitle = namedIn(name);
-  return articles.filter((a) => inTitle.test(a.title)).map((a) => ({ title: a.title, url: a.url, date: new Date(a.date), summary: '', site: a.site, read: 0, type: 'article' }));
+  const inTitle = namedIn(query);
+  return articles.filter((a) => isSearch || inTitle.test(a.title)).map((a) => ({ title: a.title, url: a.url, date: new Date(a.date), summary: '', site: a.site, read: 0, type: 'article' }));
 }
 
 // A feed that several tools use is read only once
@@ -284,7 +339,9 @@ const READERS = {
   rss: (source) => once(`rss ${source.feed}`, () => rss(source.feed)),
   github: (source) => github(source.repo),
   'github-account': (source) => githubAccount(source.account),
-  press: (source, tool) => press(source.query, tool),
+  'wordpress-changelog': (source) => wordpressChangelog(source.url),
+  'site-articles': (source, tool) => siteArticles(source.url, tool),
+  press: (source, tool) => press(source, tool),
 };
 
 // The tools to follow: add or remove one with tools.mjs (node tools.mjs help)
@@ -294,11 +351,11 @@ const LAST = new URL('./dist/data.json', import.meta.url);
 const lastBuild = existsSync(LAST) ? JSON.parse(await readFile(LAST, 'utf8')) : { tools: [], entries: [] };
 const last = only ? lastBuild : { tools: [], entries: [] };
 
-const MODEL = /\b(GPT-?\d|GPT-Live|o[1-9]\b|DALL.E|(Opus|Sonnet|Haiku|Fable|Mythos|Gemini) \d|Gemini (?:[A-Z][a-z]+ ){1,3}\d)/;
+const MODELS = [/\b(?:GPT-?\d|GPT-Live|o[1-9]\b|DALL.E)/, /\b(?:Opus|Sonnet|Haiku|Fable|Mythos) \d/, /\bGemini (?:[A-Z][a-z]+ ){0,3}\d/];
 function typeOf({ title, summary = '', stage }) {
   if (stage === 'deprecated' || /\b(retir|sunset|deprecat|discontinu)/i.test(title)) return 'retired';
   if (stage === 'security' || /\bsecurity (release|fix|update)/i.test(`${title} ${summary}`)) return 'security';
-  if (MODEL.test(title)) return 'model';
+  if (MODELS.some((m) => m.test(title))) return 'model';
   if (stage === 'beta' || (/\b(alpha|beta|preview|rc)\b/i.test(title) && !/\bout of\b/i.test(title))) return 'beta';
   return 'update';
 }
@@ -358,8 +415,9 @@ function nameFrom(words, isOutside) {
   const start = words.findIndex((w) => !isOutside(w.toLowerCase()));
   return start < 0 ? [] : words.slice(start);
 }
-async function pressModelsOf({ id, name, company, sources }) {
-  if (sources.some((s) => s.type !== 'press')) return undefined;
+async function pressModelsOf({ id, name, company, sources, isFound }) {
+  const beside = sources.some((s) => s.type !== 'press');
+  if ((beside && !isFound) || company?.coins) return undefined;
   const known = lastBuild.tools.find((t) => t.id === id)?.pressModels;
   // The name that the press uses: Google for Alphabet (Google)
   const maker = (company?.news?.[0] ?? company?.name ?? name).replace(/ AI$/, '');
@@ -367,7 +425,7 @@ async function pressModelsOf({ id, name, company, sources }) {
   try {
     // Google News gives at most 100 titles, not all of them: a second search finds others
     const lists = await Promise.all([`intitle:"${maker}" (model OR models OR LLM) (launches OR releases OR introduces OR unveils)`, `intitle:"${maker} AI" model`].map((words) => search(words, rss)));
-    return { at: now.toISOString(), maker, models: modelsInPress(lists.flat(), maker) };
+    return { at: now.toISOString(), maker, beside, models: modelsInPress(lists.flat(), maker) };
   } catch (error) {
     console.error(`${name}, the models named in the press: ${error.message}`);
     return known;
@@ -404,12 +462,25 @@ async function pressOf({ id, name }) {
     return known;
   }
 }
+// The products that the site of a tool presents (site-lib.mjs), or its page of Wikipedia when only the press is followed: read once a day
+async function productsFor({ id, name, site = 'wikipedia' }, sources) {
+  if (site === 'wikipedia' && sources.some((s) => s.type !== 'press' || s.query !== name)) return undefined;
+  const known = lastBuild.tools.find((t) => t.id === id)?.products;
+  if (known?.site === site && now - new Date(known.at) < 864e5) return known;
+  try {
+    return { at: now.toISOString(), site, list: await (site === 'wikipedia' ? productsOfWikipedia(name) : productsOfSite(site, name)) };
+  } catch (error) {
+    console.error(`${name}, the products of its site: ${error.message}`);
+    return known;
+  }
+}
 // The company of a tool: its CEO and its news are read again every 6 hours, the price of its share at each build.
 // { at } alone when the tool has none, so that it is not searched each time
 async function companyFor(tool) {
   const last = lastBuild.tools.find((t) => t.id === tool.id && t.name === tool.name)?.company;
   const known = last?.given === JSON.stringify(tool.company) ? last : undefined;
   if (known && now - new Date(known.at) < 6 * 36e5) {
+    if (known.coins) return { ...known, coins: await coinsOf(known.coins) };
     if (!known.symbol) return known;
     return { ...known, stock: await priceOf(known.symbol).catch(() => known.stock) };
   }
@@ -434,7 +505,7 @@ function keepLastNews(id, found) {
     else found.set(key(e), e);
   }
 }
-const results = await Promise.all(TOOLS.map(async ({ sources, logo, logoUrl, agents: _, company: given, ...tool }) => {
+const results = await Promise.all(TOOLS.map(async ({ sources, logo, logoUrl, agents: _, models: __, found: isFound, company: given, ...tool }) => {
   const kept = only && !only.includes(tool.id) && last.tools.find((t) => t.id === tool.id);
   if (kept) {
     return { tool: { ...kept, name: tool.name, color: tool.color }, entries: newsIn(last, tool.id) };
@@ -451,8 +522,8 @@ const results = await Promise.all(TOOLS.map(async ({ sources, logo, logoUrl, age
     }
   }
   if (failed.length) keepLastNews(tool.id, found);
-  const [press, company, pressModels] = await Promise.all([pressOf(tool), companyFor({ ...tool, company: given }), pressModelsOf({ ...tool, sources, company: given })]);
-  return { tool: { ...tool, logo: logoOf(logo, logoUrl), failed, press, company, pressModels }, entries: [...found.values()], unread: failed.length + (pressKept.has(tool.id) ? 1 : 0) >= sources.length };
+  const [products, press, company, pressModels] = await Promise.all([productsFor(tool, sources), pressOf(tool), companyFor({ ...tool, company: given }), pressModelsOf({ ...tool, sources, isFound, company: given })]);
+  return { tool: { ...tool, logo: logoOf(logo, logoUrl), failed, press, company, pressModels, products }, entries: [...found.values()], unread: failed.length + (pressKept.has(tool.id) ? 1 : 0) >= sources.length };
 }));
 // Nothing at all could be read: the page stays as it is, with the time of its last update, and the app tries again in 10 minutes
 if (!only && lastBuild.entries.length && results.length && results.every((r) => r.unread)) {
@@ -677,7 +748,9 @@ function releasesOf(list) {
 const productName = ({ product, latest }, tool) => [...product.split(' ').filter((w) => /^\p{Lu}/u.test(w) && !/^(?:v|version|release)$/i.test(w) && w.toLowerCase() !== tool.toLowerCase()), latest.name].join(' ');
 // The other models: the newest of each family, named in a piece of news of the last 6 months
 const MODEL_DAYS = 183;
-function versionsOf({ id, name, pressModels }, { models: hasModels = true }) {
+function versionsOf({ id, name, pressModels, products, company }, { models: hasModels = true }) {
+  // A cryptocurrency has none
+  if (isCoins(company)) return null;
   const own = entries.filter((e) => e.tool === id);
   // "models": false in tools.json: its news names the models of others that it offers (GPT in Microsoft Copilot)
   if (!hasModels) return releasesOf(own.filter((e) => ['update', 'security', 'beta'].includes(e.type)));
@@ -691,8 +764,13 @@ function versionsOf({ id, name, pressModels }, { models: hasModels = true }) {
   if (models.length) return { kind: 'models', latest: show(models[0]), others: models.slice(1).filter((m) => m.seen >= since).map(show) };
   const releases = releasesOf(own.filter((e) => ['update', 'security', 'beta'].includes(e.type)));
   // Its models in its news come first, with its newest version beside them
-  const called = calledModels(own.filter((e) => e.date >= since && e.type !== 'retired'), name);
+  const inNews = calledModels(own.filter((e) => e.date >= since && e.type !== 'retired'), name);
+  // With those that the press names, for a tool whose feed was found from its name (Meta)
+  const inPress = own.length && pressModels?.beside ? pressModels.models.filter((m) => m.date >= since && !inNews.some((o) => o.name === m.name)).map((m) => ({ ...m, seen: m.date })) : [];
+  const called = newestOf([...inNews, ...inPress]);
   if (called.length) return { kind: 'models', latest: show(called[0]), others: called.slice(1).filter((m) => m.seen >= since).map(show), version: releases && { ...releases.latest, name: productName(releases, name) } };
+  // A company with several products: the version says of which one it is
+  if (releases && products?.list.length) return { ...releases, latest: { ...releases.latest, name: productName(releases, name) } };
   if (releases) return releases;
   const told = newestOf(pressModels?.models ?? []);
   if (told.length) return { kind: 'announced', latest: told[0], others: told.slice(1, 9) };
@@ -723,26 +801,40 @@ function releasedOn(name, list) {
   const start = list.at(-1);
   return first && Date.parse(first.date) - Date.parse(start.date) > 30 * 864e5 ? first.date : undefined;
 }
-function agentsOf({ id, name: toolName, agents = [] }, press) {
+const isCoins = (company) => Boolean(company?.isCoin || company?.coins);
+function agentsOf({ id, name: toolName, sources, agents = [] }, { press, company, products: { list = [] } = {} }) {
+  // Bitcoin Price is not a product
+  if (isCoins(company)) return [];
   const since = new Date(now - MODEL_DAYS * 864e5).toISOString().slice(0, 10);
   // A repository ("Skills for Claude Code") is about an agent, and does not bring it out
   const all = entries.filter((e) => (e.tool === id || e.also?.includes(id)) && e.type !== 'retired' && !e.title.startsWith(ON_GITHUB));
   const own = all.filter((e) => e.date >= since);
+  // A changelog of several products names each of them: EthnoForms v11/05/2026
+  const products = [...list];
+  for (const e of sources.some((s) => s.type === 'wordpress-changelog') ? all.filter((o) => o.type !== 'article') : []) {
+    const product = e.title.replace(/ v[\d./]+$/, '');
+    if (!products.some((p) => signless(p.name) === signless(product))) products.push({ name: product, url: e.url });
+  }
   const isNote = (e) => !['article', 'upcoming'].includes(e.type);
-  const names = [...agents];
+  const names = [...new Set([...agents, ...products.map((p) => p.name)])];
   // ChatGPT Dots is Dots, already given
   const isKnown = (name) => names.some((n) => namedIn(n).test(name) || namedIn(name).test(n));
   for (const name of [...agentsInNews(own, toolName), ...productsInNews(own, toolName)]) if (!isKnown(name)) names.push(name);
   const inPress = (press?.agents ?? []).filter((a) => a.date >= since && !isKnown(a.name));
   const inNews = names.map((name) => {
-    const inTitle = own.filter((e) => namedIn(name).test(e.title));
-    const named = inTitle.length ? inTitle : own.filter((e) => namedIn(name).test(e.summary ?? ''));
+    // Argonos and ArgonOS are the same product
+    const product = products.find((p) => p.name === name);
+    const says = product ? new RegExp(namedIn(name).source, 'iu') : namedIn(name);
+    const inTitle = own.filter((e) => says.test(e.title));
+    const named = inTitle.length ? inTitle : own.filter((e) => says.test(e.summary ?? ''));
     const last = named.find(isNote) ?? named[0];
-    return last && { name, date: last.date, url: last.url, title: last.title, released: releasedOn(name, all) };
+    // A product without news opens its own page
+    if (!last) return product;
+    return { name, date: last.date, url: last.url, title: last.title, released: releasedOn(name, all) };
   }).filter(Boolean);
-  return [...inNews, ...inPress].sort((a, b) => b.date.localeCompare(a.date));
+  return [...inNews, ...inPress].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
 }
-const tools = results.map((r, i) => ({ ...r.tool, versions: versionsOf(r.tool, TOOLS[i]), agents: agentsOf(TOOLS[i], r.tool.press) }));
+const tools = results.map((r, i) => ({ ...r.tool, versions: versionsOf(r.tool, TOOLS[i]), agents: agentsOf(TOOLS[i], r.tool) }));
 
 const icons = new URL('./assets/icons/', import.meta.url);
 const symbols = await Promise.all((await readdir(icons)).filter((f) => f.endsWith('.svg')).map(async (file) => {

@@ -65,9 +65,7 @@ img.web { border-radius: 6px; object-fit: cover; }
 .pick .n { font-size: 12px; color: var(--muted); }
 .model { color: var(--sky); } .update { color: var(--update); } .article { color: var(--article); } .beta { color: var(--warn); } .security { color: var(--good); } .retired { color: var(--bad); } .upcoming { color: var(--soon); }
 .pick.type strong { color: var(--text); }
-#more-tools { color: var(--muted); }
-#more-tools:hover { background: none; }
-#more-tools span { justify-self: center; font-size: 18px; line-height: 1; }
+#tools { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--muted) transparent; }
 
 /* The window to add or remove a tool: only when the page is opened through the app (node app.mjs) */
 .icon-button { display: grid; place-items: center; width: 32px; height: 32px; margin-left: auto; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--muted); }
@@ -181,6 +179,14 @@ main { min-width: 0; padding: 16px 24px 40px 28px; }
 #company-cards h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-top: 14px; font-size: 30px; line-height: 1.15; font-weight: 600; font-variant-numeric: tabular-nums; }
 #company-cards h3.none { font-size: 18px; }
 #company-cards h3 span { font-size: 15px; font-weight: 500; }
+.registers { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 0; }
+.registers a { display: flex; align-items: center; gap: 8px; padding: 5px 12px 5px 6px; border-radius: 4px; background: var(--line); font-size: 14px; text-decoration: none; }
+.registers a:hover { background: var(--hover); }
+.registers img { width: 22px; height: 22px; border-radius: 4px; }
+.coins { margin: 14px 0 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
+.coins li { display: grid; grid-template-columns: 1fr auto 70px; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.coins b { font-weight: 500; }
+.coins span { text-align: right; }
 .up { color: var(--good); }
 .down { color: var(--bad); }
 .range { display: grid; grid-template-columns: 1fr auto; gap: 5px 12px; margin-top: 14px; font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -301,7 +307,6 @@ footer svg.i { width: 16px; height: 16px; }
   <div id="filters">
   <h2><svg class="i" aria-hidden="true"><use href="#i-apps"/></svg>Tools<button id="manage" class="icon-button" type="button" hidden title="Add or remove a tool" aria-label="Add or remove a tool"><svg class="i" aria-hidden="true"><use href="#i-settings"/></svg></button></h2>
   <div id="tools" class="group"></div>
-  <p id="more-tools" class="pick" title="The gear shows them all" hidden><span aria-hidden="true">…</span><strong></strong></p>
   <h2 id="types-title"><svg class="i" aria-hidden="true"><use href="#i-filter"/></svg>Kind of news</h2>
   <div id="types" class="group"></div>
   </div>
@@ -318,7 +323,7 @@ footer svg.i { width: 16px; height: 16px; }
     <ul id="cards"></ul>
   </section>
   <section id="companies-view" aria-label="Companies" hidden>
-    <p>The company behind each tool: the price of its share, with its lowest and highest, its CEO, its acquisitions and its listing on the stock market. The news of the last 6 months (18 for the acquisitions) is chosen by its titles: open it to check. Prices via <a href="https://finance.yahoo.com">Yahoo Finance</a>, CEOs via <a href="https://www.wikidata.org">Wikidata</a>, news via <a href="https://news.google.com">Google News</a>.</p>
+    <p>The company behind each tool: the price of its share, with its lowest and highest, its CEO, its acquisitions and its listing on the stock market. The news of the last 6 months (18 for the acquisitions) is chosen by its titles: open it to check. Prices via <a href="https://finance.yahoo.com">Yahoo Finance</a>, CEOs via <a href="https://www.wikidata.org">Wikidata</a> and the <a href="https://annuaire-entreprises.data.gouv.fr">French register of companies</a>, news via <a href="https://news.google.com">Google News</a>.</p>
     <ul id="company-cards"></ul>
     <p id="no-company" hidden>No company is known for the tools chosen.</p>
   </section>
@@ -360,6 +365,7 @@ footer svg.i { width: 16px; height: 16px; }
       <summary>More options <span class="need">Optional</span></summary>
       <label>Its agents and assistants, separated by commas: the page finds most of them by itself<input name="agents" placeholder="Claude Code, Cowork" autocomplete="off" spellcheck="false"></label>
       <label>Its company, only if it has another name<input name="company" maxlength="60" placeholder="Microsoft" autocomplete="off" spellcheck="false"></label>
+      <label>The DUNS number of its company, nine digits<input name="duns" maxlength="13" inputmode="numeric" placeholder="12-345-6789" autocomplete="off" spellcheck="false"></label>
     </details>
     <div class="actions">
       <button class="button primary" type="submit" id="save"></button>
@@ -370,7 +376,7 @@ footer svg.i { width: 16px; height: 16px; }
   <button id="update" class="button" type="button" title="Read every tool again, without waiting for the next hour" hidden><svg class="i" aria-hidden="true"><use href="#i-arrow_reset"/></svg>Update now</button>
   <button id="stop" class="button" type="button" title="Close the app: double-click Release Tracker to start it again" hidden><svg class="i" aria-hidden="true"><use href="#i-prohibited"/></svg>Stop the app</button>
 </dialog>
-<div id="share" role="group" aria-label="Share" popover></div>
+<fieldset id="share" aria-label="Share" popover></fieldset>
 <div id="tip" role="tooltip" popover="manual"></div>
 <script type="application/json" id="data"><!-- data --></script>
 <script type="module">
@@ -592,7 +598,7 @@ const outOn = (v) => `Out on ${format(v.date, { day: 'numeric', month: 'short', 
 const away = (v, className) => el('a', { href: v.url, target: '_blank', rel: 'noopener', title: outOn(v), className }, ...(className === 'chip' && isWithin(v.date, 7) ? [icon('flash')] : []), v.name);
 const KINDS = { models: ['Newest model', 'Other models'], releases: ['Newest version', 'Also maintained'], announced: ['Newest model or version in its news', 'Also in its news'] };
 // An agent has no version: its link opens the last piece of news that names it
-const agentChip = (a) => el('a', { href: a.url, target: '_blank', rel: 'noopener', className: 'chip', title: `${format(a.date, { day: 'numeric', month: 'short', year: 'numeric' })}: ${a.title}` }, ...(a.released && isWithin(a.released, 7) ? [icon('flash')] : []), a.name);
+const agentChip = (a) => el('a', { href: a.url, target: '_blank', rel: 'noopener', className: 'chip', title: a.date ? `${format(a.date, { day: 'numeric', month: 'short', year: 'numeric' })}: ${a.title}` : 'Open its page' }, ...(a.released && isWithin(a.released, 7) ? [icon('flash')] : []), a.name);
 function modelCard(t) {
   const v = t.versions;
   const card = el('li', { className: `t-${t.id}` }, el('div', { className: 'who' }, logo(t), el('span', { textContent: t.name }), ...(v?.latest && isWithin(v.latest.date, 7) ? [newBadge('Out in the last 7 days')] : [])));
@@ -608,7 +614,9 @@ function modelCard(t) {
   return card;
 }
 function showModels() {
-  $('cards').replaceChildren(...tools.filter((t) => !state.tool.size || state.tool.has(t.id)).map(modelCard));
+  // A cryptocurrency has no model nor version: its card shows only when it is chosen
+  const hasCard = (t) => (state.tool.size ? state.tool.has(t.id) : !t.company?.isCoin && !t.company?.coins);
+  $('cards').replaceChildren(...tools.filter(hasCard).map(modelCard));
 }
 // The Companies page. The prices of the build give way to those of now, which the app reads while the page is open
 const prices = {};
@@ -617,27 +625,59 @@ const longDay = (date) => {
   const parts = date.split('-').length;
   return format(date, { year: 'numeric', ...(parts > 1 && { month: 'short' }), ...(parts > 2 && { day: 'numeric' }) });
 };
-const money = (value, currency) => new Intl.NumberFormat('en-GB', { style: 'currency', currency, currencyDisplay: 'code' }).format(value);
+// A coin can be worth less than a cent
+const money = (value, currency) => new Intl.NumberFormat('en-GB', { style: 'currency', currency, currencyDisplay: 'code', ...(value < 1 && { maximumSignificantDigits: 4 }) }).format(value);
 function range(name, { low, high }, stock) {
   const at = high > low ? Math.min(100, Math.max(0, ((stock.price - low) / (high - low)) * 100)) : 50;
   const bar = el('i');
   bar.style.setProperty('--at', `${at}%`);
   return el('div', { className: 'range' }, el('b', { textContent: name }), bar, el('span', { textContent: `Lowest ${money(low, stock.currency)}` }), el('span', { textContent: `Highest ${money(high, stock.currency)}` }));
 }
+const changeOf = (stock) => (Number.isFinite(stock.change) ? [el('span', { className: stock.change < 0 ? 'down' : 'up', textContent: `${stock.change < 0 ? '−' : '+'}${Math.abs(stock.change).toFixed(2)}%`, title: 'Since the close of the day before' })] : []);
+// The prices of several cryptocurrencies, one on each line
+function coinRow(coin) {
+  const stock = prices[coin.symbol] ?? coin.stock;
+  const link = el('a', { href: `https://finance.yahoo.com/quote/${encodeURIComponent(coin.symbol)}`, target: '_blank', rel: 'noopener', textContent: coin.name });
+  return el('li', {}, link, ...(stock ? [el('b', { textContent: money(stock.price, stock.currency) }), ...changeOf(stock)] : [el('b', { textContent: 'Price not read' })]));
+}
 function shareOf(c) {
+  if (c.coins) return [el('ul', { className: 'coins' }, ...c.coins.map(coinRow))];
   const stock = prices[c.symbol] ?? c.stock;
   if (!stock) return [el('h3', { className: 'none', textContent: c.symbol ? 'The price of its share could not be read' : 'Not on the stock market' })];
-  const change = Number.isFinite(stock.change) ? [el('span', { className: stock.change < 0 ? 'down' : 'up', textContent: `${stock.change < 0 ? '−' : '+'}${Math.abs(stock.change).toFixed(2)}%`, title: 'Since the close of the day before' })] : [];
   const time = new Date(stock.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   const isNew = stock.listed && Date.parse(updated) - Date.parse(stock.listed) < 365 * DAY;
   return [
-    el('h3', {}, money(stock.price, stock.currency), ...change),
+    el('h3', {}, money(stock.price, stock.currency), ...changeOf(stock)),
     el('p', { className: 'when' }, `${stock.market}, `, el('a', { href: `https://finance.yahoo.com/quote/${encodeURIComponent(stock.symbol)}`, target: '_blank', rel: 'noopener', textContent: stock.symbol }), `. Price on ${time}`),
     ...(stock.day ? [range('Last trading day', stock.day, stock)] : []),
     ...(stock.year ? [range(isNew ? `Since its listing on ${longDay(stock.listed)}` : 'Last 12 months', stock.year, stock)] : []),
   ];
 }
 const EVENTS = { ceo: 'Change of CEO', acquisition: 'Acquisitions', listing: 'Listing on the stock market', about: 'Its CEO in the news' };
+// A French company: what the register says of it, its last accounts, and its page on the sites that tell more
+const euros = (value) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'EUR', currencyDisplay: 'code', notation: 'compact', maximumFractionDigits: 1 }).format(Math.abs(value));
+const REGISTERS = [
+  ['pappers', 'Pappers', (name, siren) => `https://www.pappers.fr/entreprise/${name}-${siren}`],
+  ['societe', 'Societe.com', (name, siren) => `https://www.societe.com/societe/${name}-${siren}.html`],
+  ['infogreffe', 'Infogreffe', (name, siren) => `https://www.infogreffe.fr/entreprise/${siren}`],
+];
+const spaced = (number) => number.replace(/^(\d{3})(\d{3})(\d{3})/, '$1 $2 $3 ').trim();
+// Dun & Bradstreet gives a DUNS number to a person who looks for it, not to a program: without it, the card opens this search
+const dunsRow = (duns) => [el('h4', { textContent: 'DUNS' }), el('p', {}, duns ? duns.replace(/^(\d{2})(\d{3})(\d{4})$/, '$1-$2-$3') : el('a', { href: 'https://www.dnb.com/en-us/smb/duns/duns-lookup.html', target: '_blank', rel: 'noopener', textContent: 'Look for it at Dun & Bradstreet', title: 'Then write it in the gear: Edit, More options' }))];
+function registerRows({ siren, siret, name, since, city, staff, parent, accounts }, duns) {
+  const link = (href, ...content) => el('a', { href, target: '_blank', rel: 'noopener' }, ...content);
+  const facts = [since && `Since ${since}`, city, staff && `${staff} employees`].filter(Boolean).join(', ');
+  const rows = [el('h4', { textContent: 'In the French register' }), el('p', {}, link(`https://annuaire-entreprises.data.gouv.fr/entreprise/${siren}`, facts), ...(parent ? [el('small', { textContent: `Its president is another company, ${parent}` })] : []))];
+  rows.push(el('h4', { textContent: 'SIREN' }), el('p', { textContent: spaced(siren) }));
+  if (siret) rows.push(el('h4', { textContent: 'SIRET of its head office' }), el('p', { textContent: spaced(siret) }));
+  rows.push(...dunsRow(duns));
+  const { turnover, result } = accounts ?? {};
+  const figures = [turnover && `Turnover ${euros(turnover)}`, result && `${result < 0 ? 'Loss' : 'Profit'} ${euros(result)}`].filter(Boolean).join(', ');
+  if (figures) rows.push(el('h4', { textContent: `Accounts of ${accounts.year}` }), el('p', { textContent: figures }));
+  const slug = simple(name).replace(/[^a-z0-9]+/g, '-');
+  rows.push(el('p', { className: 'registers' }, ...REGISTERS.map(([id, site, page]) => link(page(slug, siren), el('img', { src: `logos/site-${id}.png`, alt: '' }), site))));
+  return rows;
+}
 // One card for a company, with the names of its other tools: Microsoft, .NET
 function companyCard([t, ...others]) {
   const c = t.company;
@@ -647,6 +687,9 @@ function companyCard([t, ...others]) {
     const details = [c.ceo.since && `since ${longDay(c.ceo.since)}`, c.ceo.before && `after ${c.ceo.before}`, c.ceo.press && 'as the press says'].filter(Boolean).join(', ');
     card.append(el('h4', { textContent: 'CEO' }), el('p', {}, el('a', { href: c.ceo.url, target: '_blank', rel: 'noopener', textContent: c.ceo.name }), el('small', { textContent: details })));
   }
+  const duns = [t, ...others].find((o) => o.duns)?.duns ?? c.duns;
+  if (c.register) card.append(...registerRows(c.register, duns));
+  else if (duns) card.append(...dunsRow(duns));
   const news = el('div', { className: 'rest' });
   for (const [kind, name] of Object.entries(EVENTS)) {
     const list = (c.events ?? []).filter((e) => e.kind === kind);
@@ -684,28 +727,21 @@ function showView() {
   fitTools();
   readPrices();
 }
-// The list of tools leaves room for the kinds of news: the last tools are only counted (the gear shows them all), except those chosen
+// The list of tools leaves room for the kinds of news: too long for the window, it scrolls, with three tools in view at least
 const FEWEST = 3;
 function fitTools() {
-  const rows = pickers.filter((p) => p.group === 'tool');
-  const more = $('more-tools');
-  for (const p of rows) p.button.hidden = false;
-  more.hidden = true;
+  const list = $('tools');
+  const { scrollTop } = list;
+  list.style.maxHeight = '';
   if (matchMedia('(max-width: 760px)').matches) return;
   const footer = document.querySelector('footer').offsetHeight;
   document.documentElement.style.setProperty('--footer', `${footer}px`);
   const room = window.innerHeight - document.querySelector('header').offsetHeight - footer;
-  const tooLong = () => $('filters').scrollHeight > room;
-  if (!tooLong()) return;
-  more.hidden = false;
-  const last = rows.slice(FEWEST).filter((p) => !state.tool.has(p.id)).reverse();
-  let hidden = 0;
-  while (hidden < last.length && tooLong()) {
-    last[hidden].button.hidden = true;
-    hidden += 1;
-  }
-  more.hidden = !hidden;
-  more.lastChild.textContent = `${hidden} more ${hidden > 1 ? 'tools' : 'tool'}`;
+  const over = $('filters').scrollHeight - room;
+  if (over <= 0) return;
+  const row = list.offsetHeight / list.children.length;
+  list.style.maxHeight = `${Math.max(FEWEST * row, list.offsetHeight - over)}px`;
+  list.scrollTop = scrollTop;
 }
 window.addEventListener('resize', fitTools);
 document.fonts.ready.then(fitTools);
@@ -763,13 +799,13 @@ function setForm(tool = null) {
   form.reset();
   if (tool) {
     Object.assign(form.elements.name, { value: tool.name });
-    for (const field of ['repo', 'feed', 'company']) form.elements[field].value = tool[field];
+    for (const field of ['repo', 'feed', 'company', 'duns']) form.elements[field].value = tool[field];
     form.elements.agents.value = tool.agents.join(', ');
   }
-  $('options').open = Boolean(tool?.agents.length || tool?.company);
+  $('options').open = Boolean(tool?.agents.length || tool?.company || tool?.duns);
   $('form-title').textContent = tool ? `Edit ${tool.name}` : 'Add a tool';
   const kept = tool?.others === 1 ? 'Its other source stays the same.' : `Its ${tool?.others} other sources stay the same.`;
-  if (!tool) $('form-hint').textContent = 'The name is enough: the page then follows the articles of the press about it. With its repository, its feed or both, it follows its own news.';
+  if (!tool) $('form-hint').textContent = 'The name is enough: its official feed or its site is then looked for, or else the articles of the press about it. You can also give its repository, its feed or both.';
   else $('form-hint').textContent = tool.others ? kept : 'Without a repository or a feed, the page follows the articles of the press about it.';
   $('save').replaceChildren(icon(tool ? 'checkmark' : 'add'), tool ? 'Save the changes' : 'Add the tool');
   $('cancel').hidden = !tool;
@@ -959,7 +995,7 @@ $('add').onsubmit = (event) => {
     const missed = missedOf(a);
     return `${a.name} added with ${a.found} pieces of news.${missed}`;
   };
-  const add = (anyway) => change(reading, () => ask('POST', '/api/tools', { name: form.name, repos: [form.repo], feeds: [form.feed], agents, company: form.company, anyway }), done, () => add(true));
+  const add = (anyway) => change(reading, () => ask('POST', '/api/tools', { name: form.name, repos: [form.repo], feeds: [form.feed], agents, company: form.company, duns: form.duns, anyway }), done, () => add(true));
   add(false);
 };
 // The buttons that change the tools show only when the app answers
