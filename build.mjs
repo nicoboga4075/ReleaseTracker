@@ -5,7 +5,7 @@
 import { existsSync } from 'node:fs';
 import { cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { agentsInNews, agentsInPress, productsInNews } from './agents-lib.mjs';
-import { companyOf, priceOf, search } from './company-lib.mjs';
+import { companyOf, lowerWords, oneOf, priceOf, search } from './company-lib.mjs';
 import { readTools } from './tools-lib.mjs';
 
 // The version of the app, as on its GitHub release: the one of package.json
@@ -317,7 +317,12 @@ function logoOf(logo, logoUrl) {
 
 // For a tool without a feed (Le Chat): the models that its company releases, as the titles of the press tell it
 // ("Mistral launches Mistral Large 4" gives Large 4). Two sites must name a model. Searched every 6 hours
-const RELEASES = String.raw`(?:releases|publicly releases|launches|introduces|unveils|debuts|open-sources)`;
+const RELEASES = '(?:releases|publicly releases|launches|introduces|unveils|debuts|open-sources)';
+// The words of a name without the first ones that are not part of it
+function nameFrom(words, isOutside) {
+  const start = words.findIndex((w) => !isOutside(w.toLowerCase()));
+  return start < 0 ? [] : words.slice(start);
+}
 async function pressModelsOf({ id, name, company, sources }) {
   if (sources.some((s) => s.type !== 'press')) return undefined;
   const known = lastBuild.tools.find((t) => t.id === id)?.pressModels;
@@ -334,14 +339,13 @@ async function pressModelsOf({ id, name, company, sources }) {
 }
 function modelsInPress(list, maker) {
   const own = maker.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
-  const tells = new RegExp(String.raw`(?<![\p{L}])${own}(?: AI)? ${RELEASES} (.+)`, 'iu');
-  const numbered = new RegExp(String.raw`(?<![\p{L}\p{N}-])((?:\p{Lu}[\p{L}]+ ){1,2})(\d{1,2}(?:\.\d{1,2})?)(?![\p{L}\p{N}%]|[.,:/-]\d)`, 'gu');
-  const common = new Set(list.flatMap((e) => e.title.match(/(?<![\p{L}\p{N}])\p{Ll}[\p{L}\p{N}]*/gu) ?? []));
+  const tells = new RegExp(String.raw`(?<!\p{L})${own}(?: AI)? ${RELEASES} (.+)`, 'iu');
+  const numbered = /(?<![\p{L}\p{N}-])((?:\p{Lu}\p{L}+ ){1,2})(\d{1,2}(?:\.\d{1,2})?)(?![\p{L}\p{N}%]|[.,:/-]\d)/gu;
+  const common = lowerWords(list.map((e) => e.title));
   const found = new Map();
   for (const e of [...list].sort((a, b) => a.date.localeCompare(b.date))) {
     for (const m of (tells.exec(e.title)?.[1] ?? '').matchAll(numbered)) {
-      const words = m[1].trim().split(' ');
-      while (words.length && (words[0].toLowerCase() === maker.toLowerCase() || common.has(words[0].toLowerCase()))) words.shift();
+      const words = nameFrom(m[1].trim().split(' '), (w) => w === maker.toLowerCase() || common.has(w));
       if (!words.length) continue;
       const model = `${words.join(' ')} ${m[2]}`;
       const same = found.get(model) ?? { name: model, date: e.date, url: e.url, sites: new Set() };
@@ -500,7 +504,7 @@ function newestOf(models) {
 const NUMBERED = String.raw`((?:\p{Lu}[\p{L}\p{N}]*[ -]){1,3}\d{1,2}(?:\.\d{1,2})?(?![\p{L}\p{N}%]|[.,:/]\d)${WORD}${WORD})`;
 const ANNOUNCED = [
   new RegExp(String.raw`(?<![\p{L}\p{N}])(?:Introducing|Announcing|Meet|Voici|Découvrez|lance|dévoile|présente|launches|unveils|releases) (?:the |our |new |le |la |son )?${NUMBERED}`, 'gu'),
-  new RegExp(String.raw`(?<![\p{L}\p{N}-])${NUMBERED} (?:is|are|est|sont) (?:now|here|out|live|available|désormais|maintenant|disponibles?)(?![\p{L}])`, 'giu'),
+  new RegExp(String.raw`(?<![\p{L}\p{N}-])${NUMBERED} (?:is|are|est|sont) (?:now|here|out|live|available|désormais|maintenant|disponibles?)(?!\p{L})`, 'giu'),
 ];
 function announcedOf(list) {
   const first = new Map();
@@ -518,19 +522,24 @@ function announcedOf(list) {
 // "fine-tune", "model" or "LLM" in the same title or in the same sentence of its summary. The name of the tool and the words
 // that its news also writes in lower case are not part of it: "Fine-Tune NVIDIA Nemotron 3.5 Decision" gives Nemotron 3.5 Decision
 const IN_TITLE = String.raw`(?<![\p{L}\p{N}-])((?:\p{Lu}[\p{L}\p{N}]*[ -]){1,3})(\d{1,2}(?:\.\d{1,2})?)(?![\p{L}\p{N}%]|[.,:/]\d)(${WORD}${WORD})`;
-const MODEL_WORDS = /(?<![\p{L}])(?:fine-?tun\w*|post-?train\w*|pre-?train\w*|model weights|checkpoints?|(?:open|language|reasoning|foundation|frontier|vision|world|embedding|speech|video generation|diffusion|AI) models?|LLMs?|SLMs?)(?![\p{L}])/iu;
+const MODEL_WORDS = oneOf([
+  String.raw`fine-?tun\w*`, String.raw`post-?train\w*`, String.raw`pre-?train\w*`, 'model weights', 'checkpoints?', 'LLMs?', 'SLMs?',
+  '(?:open|language|reasoning|foundation|frontier|vision|world|embedding|speech|video generation|diffusion|AI) models?',
+]);
+function modelsCalledIn({ title, summary = '' }, outside) {
+  return [...title.matchAll(new RegExp(IN_TITLE, 'gu'))].flatMap((m) => {
+    const words = nameFrom(m[1].split(/[ -]/).filter(Boolean), (w) => outside.has(w));
+    if (!words.length || words.some((w) => /^model$/i.test(w))) return [];
+    const name = `${words.join(' ')} ${m[2]}${m[3]}`;
+    const sentence = summary.split(/(?<=[.!?])\s/).find((s) => s.includes(name)) ?? '';
+    return MODEL_WORDS.test(title) || MODEL_WORDS.test(sentence) ? [name] : [];
+  });
+}
 function calledModels(list, tool) {
-  const common = new Set(list.flatMap((e) => `${e.title} ${e.summary ?? ''}`.match(/(?<![\p{L}\p{N}])\p{Ll}[\p{L}\p{N}]*/gu) ?? []));
-  const own = new Set(tool.toLowerCase().split(/\s+/));
+  const outside = new Set([...lowerWords(list.map((e) => `${e.title} ${e.summary ?? ''}`)), ...tool.toLowerCase().split(/\s+/)]);
   const first = new Map();
   for (const e of [...list].reverse()) {
-    for (const m of e.title.matchAll(new RegExp(IN_TITLE, 'gu'))) {
-      const words = m[1].split(/[ -]/).filter(Boolean);
-      while (words.length && (own.has(words[0].toLowerCase()) || common.has(words[0].toLowerCase()))) words.shift();
-      if (!words.length || words.some((w) => /^model$/i.test(w))) continue;
-      const name = `${words.join(' ')} ${m[2]}${m[3]}`;
-      const sentence = (e.summary ?? '').split(/(?<=[.!?])\s/).find((s) => s.includes(name)) ?? '';
-      if (!MODEL_WORDS.test(e.title) && !MODEL_WORDS.test(sentence)) continue;
+    for (const name of modelsCalledIn(e, outside)) {
       if (!first.has(name)) first.set(name, { name, date: e.date, url: e.url });
       first.get(name).seen = e.date;
     }
@@ -565,7 +574,7 @@ function versionIn(title) {
   }
   return null;
 }
-const PREVIEW = /^[-.]?(alpha|beta|preview|rc|a|b)|[-.]rc\.?\d/i;
+const PREVIEW = /(?:^[-.]?(?:alpha|beta|preview|rc|a|b))|(?:[-.]rc\.?\d)/i;
 const LINE_DAYS = 91;
 const newer = (a, b) => a.parts[0] - b.parts[0] || a.parts[1] - b.parts[1] || a.parts[2] - b.parts[2] || a.date.localeCompare(b.date);
 function release(e) {

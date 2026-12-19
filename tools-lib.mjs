@@ -98,7 +98,10 @@ export function makeTool(tools, { name = '', feeds = [], repos = [], agents = []
   tool.sources = tool.sources.filter((s, i) => tool.sources.findIndex((o) => sameAddress(o) === sameAddress(s)) === i);
   checkTwice(tools, tool);
   // Without a repository or a feed (ASML has neither), the articles of the press about it
-  if (!tool.sources.length) tool.sources.push({ type: 'press', name: 'Google News (articles of the press)', url: `https://news.google.com/search?q=${encodeURIComponent(`"${name}"`)}`, query: name });
+  if (!tool.sources.length) {
+    const words = encodeURIComponent(`"${name}"`);
+    tool.sources.push({ type: 'press', name: 'Google News (articles of the press)', url: `https://news.google.com/search?q=${words}`, query: name });
+  }
   const named = [...new Set(agents.map((a) => a.trim()).filter(Boolean))];
   if (named.length > 12 || named.some((a) => a.length > 40)) throw new Error('Give at most 12 agents or assistants, of 40 characters at most.');
   if (named.length) tool.agents = named;
