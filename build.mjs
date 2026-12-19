@@ -659,9 +659,25 @@ function namedIn(name) {
   // One word alone keeps its capital (Dots, not dots); several words are found in any case
   return new RegExp(String.raw`(?<![\p{L}\p{N}])${text}(?![\p{L}\p{N}])`, name.includes(' ') ? 'iu' : 'u');
 }
+// The last day an agent came out: a title that says so ("Claude Sheets is now generally available", "Introducing Codex"),
+// or else the first news that names it, when the news of the tool are older by a month (a tool just added has no past).
+// "Voice for Claude Code is now available" is about a part of it, and does not count
+function releasedOn(name, list) {
+  const own = name.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
+  // Several can come out together: "Claude Dashboards and Claude Motion are now available in beta"
+  const other = String.raw`\p{Lu}[\p{L}\p{N}]*(?: \p{Lu}[\p{L}\p{N}]*)*`;
+  const told = new RegExp(String.raw`^(?:${other}(?:, | and |, and ))*${own}(?:(?:, | and |, and )${other})* (?:is|are) (?:now )?(?:(?:generally |publicly )?available|here|live|out)(?: in (?:beta|preview))?[.!]?$`, 'u');
+  const shown = new RegExp(String.raw`^(?:Introducing|Announcing|Meet) (?:the )?${own}(?:$|[:,.!])`, 'u');
+  const launch = list.find((e) => told.test(e.title) || shown.test(e.title));
+  if (launch) return launch.date;
+  const first = list.findLast((e) => namedIn(name).test(`${e.title} ${e.summary ?? ''}`));
+  const start = list.at(-1);
+  return first && Date.parse(first.date) - Date.parse(start.date) > 30 * 864e5 ? first.date : undefined;
+}
 function agentsOf({ id, name: toolName, agents = [] }, press) {
   const since = new Date(now - MODEL_DAYS * 864e5).toISOString().slice(0, 10);
-  const own = entries.filter((e) => (e.tool === id || e.also?.includes(id)) && e.type !== 'retired' && e.date >= since);
+  const all = entries.filter((e) => (e.tool === id || e.also?.includes(id)) && e.type !== 'retired');
+  const own = all.filter((e) => e.date >= since);
   const isNote = (e) => !['article', 'upcoming'].includes(e.type);
   const names = [...agents];
   // ChatGPT Dots is Dots, already given
@@ -672,7 +688,7 @@ function agentsOf({ id, name: toolName, agents = [] }, press) {
     const inTitle = own.filter((e) => namedIn(name).test(e.title));
     const named = inTitle.length ? inTitle : own.filter((e) => namedIn(name).test(e.summary ?? ''));
     const last = named.find(isNote) ?? named[0];
-    return last && { name, date: last.date, url: last.url, title: last.title };
+    return last && { name, date: last.date, url: last.url, title: last.title, released: releasedOn(name, all) };
   }).filter(Boolean);
   return [...inNews, ...inPress].sort((a, b) => b.date.localeCompare(a.date));
 }

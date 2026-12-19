@@ -15,7 +15,7 @@
 @font-face { font-family: Poppins; font-weight: 600; src: url(fonts/Poppins-SemiBold.ttf); font-display: swap; }
 @font-face { font-family: Poppins; font-weight: 700; src: url(fonts/Poppins-Bold.ttf); font-display: swap; }
 /* The colors of the Open WebUI app */
-:root { --deep: #151A27; --page: #232A3B; --side: #1C2231; --card: #2E374D; --button: #39435C; --hover: #47526D; --line: #56627F; --text: #FFFFFF; --muted: #B9C3DA; --pop: #FFFFFF; --signal: #8FB4FF; --good: #5FE39A; --warn: #F2C38B; --bad: #FFB4A8; --sky: #8FB4FF; --article: #D2B8F2; --update: #EBD592; --soon: #F5B8E0; }
+:root { --deep: #151A27; --page: #232A3B; --side: #1C2231; --card: #2E374D; --button: #39435C; --hover: #47526D; --line: #56627F; --text: #FFFFFF; --muted: #B9C3DA; --pop: #FFFFFF; --signal: #8FB4FF; --good: #5FE39A; --warn: #F2C38B; --bad: #FFB4A8; --sky: #8FB4FF; --article: #D2B8F2; --update: #EBD592; --soon: #F5B8E0; --new: #FFD54A; }
 /* tool colors */
 * { box-sizing: border-box; }
 html { background: var(--page); }
@@ -154,6 +154,12 @@ main { min-width: 0; padding: 16px 24px 40px 28px; }
 #cards dt { margin-top: 12px; color: var(--muted); }
 #cards dd { display: flex; flex-wrap: wrap; gap: 6px; margin: 5px 0 0; }
 .chip { padding: 2px 10px; border-radius: 4px; background: var(--button); font-weight: 500; text-decoration: none; white-space: nowrap; }
+.chip svg.i { width: 13px; height: 13px; margin: 0 3px 0 -3px; vertical-align: -2px; color: var(--new); }
+/* The latest news, models and versions */
+.new { display: inline-flex; align-items: center; gap: 3px; padding: 0 9px 0 6px; border-radius: 10px; background: var(--new); color: var(--deep); font-size: 12px; font-weight: 600; line-height: 20px; white-space: nowrap; }
+.new svg.i { width: 13px; height: 13px; }
+.day h3 .new { margin-right: 8px; vertical-align: 1px; }
+.who .new { margin-left: auto; }
 .chip:hover { background: var(--hover); }
 /* Companies: one card per company, with its share, its CEO and its news */
 #companies-view > p { color: var(--muted); }
@@ -394,6 +400,9 @@ const simple = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/
 const toolsOf = (e) => [e.tool, ...(e.also ?? [])];
 for (const e of entries) e.words = simple(`${toolsOf(e).map((id) => byId[id].name).join(' ')} ${e.title} ${e.summary}`);
 
+// What is new: the news of today and yesterday, and the models and versions out in the last 7 days
+const isWithin = (date, days) => date >= new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);
+const newBadge = (title) => el('span', { className: 'new', title }, icon('flash'), 'New');
 function picker(group, id, ...children) {
   const n = el('span', { className: 'n' });
   const small = group === 'tool' ? children.pop() : '';
@@ -505,7 +514,7 @@ function show(keep) {
       const site = ['article', 'upcoming'].includes(e.type) ? e.site || new URL(e.url).hostname.replace(/^www\./, '') : '';
       const details = [site && el('small', { textContent: site, title: site }), e.read && el('small', { textContent: `${e.read} min read` })].filter(Boolean);
       const label = details.length ? el('span', {}, name, ...details) : name;
-      const row = el('li', { className: `t-${e.tool}` }, image, el('h3', {}, el('a', { href: e.url, target: '_blank', rel: 'noopener', textContent: e.title })), el('span', { className: `tag ${id}` }, icon(glyph), label));
+      const row = el('li', { className: `t-${e.tool}` }, image, el('h3', {}, ...(isWithin(e.date, 1) ? [newBadge('Out today or yesterday')] : []), el('a', { href: e.url, target: '_blank', rel: 'noopener', textContent: e.title })), el('span', { className: `tag ${id}` }, icon(glyph), label));
       row.append(thumb(e.image));
       if (e.summary) row.append(el('p', { textContent: e.summary }));
       return row;
@@ -521,13 +530,13 @@ function show(keep) {
 }
 // The Models page: the tools chosen on the left, or all of them
 const outOn = (v) => `Out on ${format(v.date, { day: 'numeric', month: 'short', year: 'numeric' })}`;
-const away = (v, className) => el('a', { href: v.url, target: '_blank', rel: 'noopener', textContent: v.name, title: outOn(v), className });
+const away = (v, className) => el('a', { href: v.url, target: '_blank', rel: 'noopener', title: outOn(v), className }, ...(className === 'chip' && isWithin(v.date, 7) ? [icon('flash')] : []), v.name);
 const KINDS = { models: ['Newest model', 'Other models'], releases: ['Newest version', 'Also maintained'], announced: ['Newest model or version in its news', 'Also in its news'] };
 // An agent has no version: its link opens the last piece of news that names it
-const agentChip = (a) => el('a', { href: a.url, target: '_blank', rel: 'noopener', className: 'chip', textContent: a.name, title: `${format(a.date, { day: 'numeric', month: 'short', year: 'numeric' })}: ${a.title}` });
+const agentChip = (a) => el('a', { href: a.url, target: '_blank', rel: 'noopener', className: 'chip', title: `${format(a.date, { day: 'numeric', month: 'short', year: 'numeric' })}: ${a.title}` }, ...(a.released && isWithin(a.released, 7) ? [icon('flash')] : []), a.name);
 function modelCard(t) {
   const v = t.versions;
-  const card = el('li', { className: `t-${t.id}` }, el('div', { className: 'who' }, logo(t), el('span', { textContent: t.name })));
+  const card = el('li', { className: `t-${t.id}` }, el('div', { className: 'who' }, logo(t), el('span', { textContent: t.name }), ...(v?.latest && isWithin(v.latest.date, 7) ? [newBadge('Out in the last 7 days')] : [])));
   const agents = t.agents ?? [];
   if (v?.latest) card.append(el('h3', {}, away(v.latest)), el('p', { className: 'when', textContent: `${KINDS[v.kind][0]}. ${outOn(v.latest)}` }));
   else if (!agents.length) card.append(el('p', { className: 'when', textContent: 'No model, agent or version found in its news yet.' }));
