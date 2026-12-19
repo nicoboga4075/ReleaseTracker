@@ -294,7 +294,7 @@ const LAST = new URL('./dist/data.json', import.meta.url);
 const lastBuild = existsSync(LAST) ? JSON.parse(await readFile(LAST, 'utf8')) : { tools: [], entries: [] };
 const last = only ? lastBuild : { tools: [], entries: [] };
 
-const MODEL = /\b(GPT-?\d|GPT-Live|o[1-9]\b|DALL.E|(Opus|Sonnet|Haiku|Fable|Mythos|Gemini) \d)/;
+const MODEL = /\b(GPT-?\d|GPT-Live|o[1-9]\b|DALL.E|(Opus|Sonnet|Haiku|Fable|Mythos|Gemini) \d|Gemini (?:[A-Z][a-z]+ ){1,3}\d)/;
 function typeOf({ title, summary = '', stage }) {
   if (stage === 'deprecated' || /\b(retir|sunset|deprecat|discontinu)/i.test(title)) return 'retired';
   if (stage === 'security' || /\bsecurity (release|fix|update)/i.test(`${title} ${summary}`)) return 'security';
@@ -361,7 +361,8 @@ function nameFrom(words, isOutside) {
 async function pressModelsOf({ id, name, company, sources }) {
   if (sources.some((s) => s.type !== 'press')) return undefined;
   const known = lastBuild.tools.find((t) => t.id === id)?.pressModels;
-  const maker = (company?.name ?? name).replace(/ AI$/, '');
+  // The name that the press uses: Google for Alphabet (Google)
+  const maker = (company?.news?.[0] ?? company?.name ?? name).replace(/ AI$/, '');
   if (known?.maker === maker && now - new Date(known.at) < 6 * 36e5) return known;
   try {
     // Google News gives at most 100 titles, not all of them: a second search finds others
@@ -375,7 +376,7 @@ async function pressModelsOf({ id, name, company, sources }) {
 function modelsInPress(list, maker) {
   const own = maker.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
   const tells = new RegExp(String.raw`(?<!\p{L})${own}(?: AI)? ${RELEASES} (.+)`, 'iu');
-  const numbered = /(?<![\p{L}\p{N}-])((?:\p{Lu}\p{L}+ ){1,2})(\d{1,2}(?:\.\d{1,2})?)(?![\p{L}\p{N}%]|[.,:/-]\d)/gu;
+  const numbered = /(?<![\p{L}\p{N}-])((?:\p{Lu}\p{L}+ ){1,3})(\d{1,2}(?:\.\d{1,2})?)(?![\p{L}\p{N}%]|[.,:/-]\d)/gu;
   const common = lowerWords(list.map((e) => e.title));
   const found = new Map();
   for (const e of [...list].sort((a, b) => a.date.localeCompare(b.date))) {
@@ -531,7 +532,15 @@ const entries = merge(results.flatMap((r) => r.entries).sort((a, b) => b.date.lo
 // named again later (Haiku 4.5 after Haiku 5.5) is left out when its family has a newer number.
 // seen is the date of its last piece of news
 const WORD = String.raw`(?: (?!(?:A|An|And|Are|At|Can|Comes|For|Gets|Has|In|Is|Now|Of|On|The|To|Update|Will|With)\b)[A-Z][a-z]+)?`;
-const MODEL_NAME = new RegExp(String.raw`\b((?:Opus|Sonnet|Haiku|Fable|Mythos) \d+(?:\.\d+)?|GPT-\d+(?:\.\d+)?${WORD}${WORD}|Gemini \d+(?:\.\d+)?${WORD}${WORD})`, 'g');
+const MODEL_NAME = new RegExp(String.raw`\b((?:Opus|Sonnet|Haiku|Fable|Mythos) \d+(?:\.\d+)?|GPT-\d+(?:\.\d+)?${WORD}${WORD}|Gemini (?:[A-Z][a-z]+ ){0,3}\d+(?:\.\d+)?${WORD}${WORD})`, 'g');
+// An article tells that a model came out when its title announces it ("Introducing Gemini 4 Neon", "Google launches Gemini 4 Helium")
+// or starts with it ("Gemini Decision 2: A frontier decision model"); the others only speak of it
+const LAUNCH = /(?<!\p{L})(?:Introducing|Announcing|Meet|launches|releases|introduces|unveils|debuts|lance|dévoile|présente)(?!\p{L})(.+)/u;
+function launchedIn({ title }) {
+  const [first] = title.matchAll(MODEL_NAME);
+  const starts = first?.index === 0 && /^\s?:/.test(title.slice(first[0].length));
+  return starts ? first[0] : LAUNCH.exec(title)?.[1] ?? '';
+}
 const numberOf = (name) => (/\d+(?:\.\d+)?/.exec(name)?.[0] ?? '0').split('.').map(Number);
 const familyOf = (name) => name.replaceAll(/\d+(?:\.\d+)?/g, '#');
 const above = (a, b) => a[0] - b[0] || (a[1] ?? 0) - (b[1] ?? 0);
@@ -672,7 +681,11 @@ function versionsOf({ id, name, pressModels }, { models: hasModels = true }) {
   const own = entries.filter((e) => e.tool === id);
   // "models": false in tools.json: its news names the models of others that it offers (GPT in Microsoft Copilot)
   if (!hasModels) return releasesOf(own.filter((e) => ['update', 'security', 'beta'].includes(e.type)));
-  const models = modelsOf(own.filter((e) => e.type === 'model'));
+  const notes = own.filter((e) => e.type === 'model');
+  // The articles can also name the models of others: only those of the families of its notes count (Gemini, GPT, Opus)
+  const families = new Set(modelsOf(notes).map((m) => m.name.split(/[ -]/)[0]));
+  const launches = own.filter((e) => e.type === 'article').map((e) => ({ ...e, title: (launchedIn(e).match(MODEL_NAME) ?? []).filter((n) => families.has(n.split(/[ -]/)[0])).join(', ') }));
+  const models = modelsOf([...notes, ...launches].sort((a, b) => b.date.localeCompare(a.date)));
   const since = new Date(now - MODEL_DAYS * 864e5).toISOString().slice(0, 10);
   const show = ({ name, date, url }) => ({ name, date, url });
   if (models.length) return { kind: 'models', latest: show(models[0]), others: models.slice(1).filter((m) => m.seen >= since).map(show) };

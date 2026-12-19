@@ -48,7 +48,7 @@ Where the models come from depends on the tool:
 
 | Tool | Its models are |
 |---|---|
-| With release notes that give them | Those of its release notes |
+| With release notes that give them | Those of its release notes, and those that its articles announce ("Google launches Gemini 4 Helium") |
 | Another tool with news | The names with a number that its news calls models (Nemotron 3.5 Decision for Nvidia), or else those that it announces ("Introducing Kling 4.5 Preview"), which can be the models of others |
 | Without a feed (Le Chat) | Those that its company releases, named by at least two sites of the press (Large 4 of Mistral) |
 
