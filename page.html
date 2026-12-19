@@ -206,6 +206,11 @@ a { color: inherit; }
 .day .thumb.default svg { width: 40px; height: 40px; fill: var(--deep); }
 @media (max-width: 760px) { .day .thumb.default { display: none; } }
 #more { margin: 28px auto 0; display: flex; }
+/* One tooltip for the whole page, above the dialog too, in place of those of the browser */
+#tip { position: fixed; inset: auto; margin: 0; width: max-content; max-width: min(320px, calc(100vw - 16px)); padding: 8px 13px 9px; border: 1px solid #3A4560; border-radius: 8px; background: var(--deep); color: var(--text); box-shadow: 0 8px 24px rgb(5 8 15 / 55%); font: 500 12.5px/1.45 Poppins, "Segoe UI", sans-serif; overflow: visible; overflow-wrap: anywhere; text-wrap: pretty; pointer-events: none; }
+#tip::after { content: ''; position: absolute; left: var(--arrow); top: -6px; width: 10px; height: 10px; margin-left: -5px; border: solid #3A4560; border-width: 1px 0 0 1px; border-radius: 2px 0 0; background: var(--deep); transform: rotate(45deg); }
+#tip.above::after { top: auto; bottom: -6px; transform: rotate(225deg); }
+@media (prefers-reduced-motion: no-preference) { #tip:popover-open { animation: tip 120ms ease-out; } @keyframes tip { from { opacity: 0; } } }
 #empty { margin-top: 60px; text-align: center; }
 #empty p { margin-bottom: 16px; font-size: 16px; }
 
@@ -274,7 +279,7 @@ footer svg.i { width: 16px; height: 16px; }
   <div class="tools">
     <label class="search"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><input id="search" type="search" placeholder="Search the news" aria-label="Search the release notes"></label>
     <fieldset class="period" aria-label="Period"><svg class="i" aria-hidden="true"><use href="#i-calendar_ltr"/></svg><span id="periods" style="display:contents"></span></fieldset>
-    <button id="clear" class="button" type="button"><svg class="i" aria-hidden="true"><use href="#i-arrow_reset"/></svg>Clear filters</button>
+    <button id="clear" class="button" type="button" title="Show the news of every tool, kind and date"><svg class="i" aria-hidden="true"><use href="#i-arrow_reset"/></svg>Clear filters</button>
   </div>
   <noscript><p class="note">This page needs JavaScript to show the list.</p></noscript>
   <div id="list"></div>
@@ -284,7 +289,7 @@ footer svg.i { width: 16px; height: 16px; }
 </main>
 <footer><span><svg class="i" aria-hidden="true"><use href="#i-checkmark"/></svg><span id="updated"></span></span><output id="count"></output><span>Pictures and articles via <a href="https://feedly.com">Feedly</a>, <a href="https://www.testingcatalog.com">TestingCatalog</a> and <a href="https://newsia.fr">NewsIA</a></span></footer>
 <dialog id="manager" aria-labelledby="manager-title">
-  <div class="dialog-head"><h2 id="manager-title">Your tools</h2><button class="icon-button" type="button" id="close" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-dismiss"/></svg></button></div>
+  <div class="dialog-head"><h2 id="manager-title">Your tools</h2><button class="icon-button" type="button" id="close" title="Close" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-dismiss"/></svg></button></div>
   <ul id="followed"></ul>
   <form id="add" novalidate>
     <h3>Add a tool</h3>
@@ -305,9 +310,10 @@ footer svg.i { width: 16px; height: 16px; }
     <button class="button primary" type="submit"><svg class="i" aria-hidden="true"><use href="#i-add"/></svg>Add the tool</button>
   </form>
   <output id="work"></output>
-  <button id="update" class="button" type="button" hidden><svg class="i" aria-hidden="true"><use href="#i-arrow_reset"/></svg>Update now</button>
-  <button id="stop" class="button" type="button" hidden><svg class="i" aria-hidden="true"><use href="#i-prohibited"/></svg>Stop the app</button>
+  <button id="update" class="button" type="button" title="Read every tool again, without waiting for the next hour" hidden><svg class="i" aria-hidden="true"><use href="#i-arrow_reset"/></svg>Update now</button>
+  <button id="stop" class="button" type="button" title="Close the app: double-click Release Tracker to start it again" hidden><svg class="i" aria-hidden="true"><use href="#i-prohibited"/></svg>Stop the app</button>
 </dialog>
+<div id="tip" role="tooltip" popover="manual"></div>
 <script type="application/json" id="data"><!-- data --></script>
 <script type="module">
 const data = JSON.parse(document.getElementById('data').textContent);
@@ -791,6 +797,57 @@ $('stop').onclick = async () => {
     working(error.message, 'bad');
   }
 };
+// The tooltips: the title of an element moves to data-tip, so that the browser does not show its own
+const tip = $('tip');
+let tipOf = null;
+let tipTimer;
+function hideTip() {
+  clearTimeout(tipTimer);
+  tipOf = null;
+  if (tip.matches(':popover-open')) tip.hidePopover();
+}
+function placeTip() {
+  if (!tipOf?.isConnected) return hideTip();
+  tip.textContent = tipOf.dataset.tip;
+  if (tip.matches(':popover-open')) tip.hidePopover();
+  tip.showPopover();
+  const at = tipOf.getBoundingClientRect();
+  const { offsetWidth: width, offsetHeight: height } = tip;
+  const { clientWidth } = document.documentElement;
+  const middle = at.left + at.width / 2;
+  const left = Math.max(8, Math.min(middle - width / 2, clientWidth - width - 8));
+  const above = at.bottom + height + 18 > window.innerHeight && at.top > height + 18;
+  tip.classList.toggle('above', above);
+  tip.style.left = `${left}px`;
+  tip.style.top = `${above ? at.top - height - 10 : at.bottom + 10}px`;
+  tip.style.setProperty('--arrow', `${Math.max(14, Math.min(middle - left, width - 14))}px`);
+}
+function showTip(target) {
+  const owner = target.closest?.('[title], [data-tip]') ?? null;
+  if (owner?.title) {
+    owner.dataset.tip = owner.title;
+    // The screen readers keep the text, unless it is already the name of the element
+    if (owner.title !== (owner.getAttribute('aria-label') ?? owner.alt)) owner.setAttribute('aria-description', owner.title);
+    owner.removeAttribute('title');
+  }
+  if (owner === tipOf) return;
+  // From one tooltip to the next, no wait
+  const open = tip.matches(':popover-open');
+  hideTip();
+  if (!owner) return;
+  tipOf = owner;
+  tipTimer = setTimeout(placeTip, open ? 0 : 350);
+}
+if (tip.showPopover) {
+  document.addEventListener('pointerover', (event) => { if (event.pointerType !== 'touch') showTip(event.target); });
+  document.documentElement.addEventListener('pointerleave', hideTip);
+  document.addEventListener('focusin', (event) => { if (event.target.matches(':focus-visible')) showTip(event.target); });
+  document.addEventListener('focusout', hideTip);
+  document.addEventListener('keydown', (event) => { if (event.key === 'Escape') hideTip(); });
+  document.addEventListener('pointerdown', hideTip);
+  // A tooltip still to come takes its place after the scroll
+  document.addEventListener('scroll', () => { if (tip.matches(':popover-open')) hideTip(); }, { capture: true, passive: true });
+}
 $('more').onclick = () => { state.shown += STEP; show(true); };
 show();
 showView();
