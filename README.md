@@ -65,7 +65,7 @@ The company behind each tool, once when it has several (Microsoft and .NET).
 | Change of CEO, listing on the stock market | Last 6 months | Google News | Every 6 hours |
 | Acquisitions | Last 18 months | Google News | Every 6 hours |
 
-The DUNS number comes from Wikidata, which rarely has it. Otherwise the card of a French company opens the free search of Dun & Bradstreet, and the number found there goes in **Edit**, **More options** (or `--duns`). The card of a French company also links to its page on Pappers, Societe.com and Infogreffe. These sites are only opened by a click: the page reads nothing from them.
+The DUNS number comes from Wikidata, which rarely has it. Otherwise the card of a French company opens the free search of Dun & Bradstreet, and the number found there goes in **More options**, when the tool is added or with **Edit** (or `--duns`). The card of a French company also links to its page on Pappers, Societe.com and Infogreffe. These sites are only opened by a click: the page reads nothing from them.
 
 The news of the companies is chosen by its titles: open it to check.
 
@@ -83,13 +83,15 @@ Wikidata and the French register give the site, the SIREN and the SIRET without 
 
 ### The gear
 
-The gear next to **Tools** opens the list of all your tools. When this list is too long for the window, the one on the left scrolls, so that the kinds of news stay in view.
+The gear next to **Tools** opens **My tools**, the list of all of them, with its own **Find a tool**. When this list is too long for the window, the one on the left scrolls, so that the kinds of news stay in view.
 
 - **Add a tool**: only its name is required. Its GitHub repository and the address of its feed are optional. **Find on GitHub** and **Find on Feedly** look for them from the name: click an answer to fill the field. The arrow beside an answer or a filled field opens its page on GitHub or Feedly, to check it first.
+- While a name is typed, the page proposes companies and products with their logo, from Wikidata and the French register (icons of the sites by DuckDuckGo). Choosing one also gives its site, and its SIREN when it is French. Any other name can be typed.
 - With a name alone, the page looks for the rest by itself (`site-lib.mjs`): the official feed that Feedly knows (Meta), or else the site of the company (Wikidata, or else an address made of its name, kept only when its legal notice writes its number in the French register) with its feed (Bassetti), its changelog (Soft Concept) or the articles of its sitemap (Galadrim), and the products that this site presents (Ethnos, Web Reports), read once a day. When its site cannot be read, its products and subsidiaries come from its page of Wikipedia (ArgonOS and Sinequa, of ChapsVision). When nothing is found, it follows the articles of the press about it, found by Google News (ASML).
 - **Crypto** or **Cryptomonnaies** follows the press about them, with the prices of the eight most valuable ones. A single one also has its price, by its own name (Bitcoin, Solana).
+- **SIREN or SIRET**, in **More options** (or `--siren`), says which French company it is, when others share its name or when the tool has another one (Ethnos, of Soft Concept). The number is checked in the French register.
 - When the company of a new tool is already followed (Google, with Gemini), the page asks first. Added anyway, the tools share one card on the Companies page.
-- **Edit** changes the name of a tool, its repository, its feed, its agents, its company or its DUNS number. Its other sources stay the same. When a new address cannot be read, the tool stays as it was.
+- **Edit** changes the name of a tool, its repository, its feed, its agents, its company, its SIREN or its DUNS number. Its other sources stay the same. When a new address cannot be read, the tool stays as it was.
 - **Remove** stops following a tool, and it goes to the end of the list: **Add back** follows it again, as it was. **Forget** takes away for good a tool that you had added.
 - **Update now** reads every tool again at once.
 - **Stop the app** stops the app and closes its port.

@@ -316,6 +316,94 @@ function headOf({ dirigeants = [] }, url) {
   return head ? { name: capital(`${head.prenoms.split(' ')[0]} ${head.nom.replace(/ \([^()]*\)$/, '')}`), since: null, before: null, url } : null;
 }
 // What the register says of it, with its number for its pages on the other sites. Its accounts: a turnover of 0 is one that it keeps secret
+// The company with this number: no doubt about its name, its size or its trade
+async function bySiren(siren) {
+  const { results = [] } = await getJson(`https://recherche-entreprises.api.gouv.fr/search?q=${siren}`);
+  return results.find((r) => r.siren === siren) ?? null;
+}
+// A tool whose SIREN is given takes the company of this number, when it has another name (Ethnos, of Soft Concept)
+export async function nameCompany(tool) {
+  if (!tool.siren) return;
+  // The register does not answer: the number is kept, and read at the next update
+  const found = await bySiren(tool.siren).catch(() => undefined);
+  if (found === null) throw new Error(`No company has the SIREN ${tool.siren} in the French register: check it and try again.`);
+  const name = shortName(found?.nom_raison_sociale ?? '');
+  if (name && !tool.company && name.toLowerCase() !== shortName(tool.name).toLowerCase()) tool.company = { name: capital(name) };
+}
+// Is this company of Wikidata the one of the register? Its number says so; the one that Wikidata gives to a large group can be of a branch (Capgemini)
+function isSameCompany(entity, found) {
+  const sirens = claims(entity, SIREN).map(valueOf);
+  if (sirens.includes(found.siren)) return true;
+  return isFrom(entity, FRANCE) && (!sirens.length || found.categorie_entreprise === 'GE');
+}
+// The names to propose while a name is typed: the companies and products of Wikidata that have a site, and the French companies
+// of the register, each with what it needs to be found without a doubt
+const PLACE = 'P625';
+const BIRTH = 'P569';
+// Business, company, public company, technology company, software company, software, web application, programming language, chatbot
+const MAKERS = ['Q4830453', 'Q783794', 'Q891723', 'Q18388277', 'Q1058914', 'Q7397', 'Q189210', 'Q9143', 'Q870780'];
+// Asked at once and only once, so as not to hold the typing back. After a refusal (429), nothing is asked before the time it gives
+let quietUntil = 0;
+async function askOnce(params) {
+  if (Date.now() < quietUntil) throw new Error('Wikidata asks to wait');
+  try {
+    return await getJson(`https://www.wikidata.org/w/api.php?${new URLSearchParams({ format: 'json', ...params })}`);
+  } catch (error) {
+    if (error.status === 429) quietUntil = Date.now() + (error.after || 5) * 1000;
+    throw error;
+  }
+}
+async function namedInWikidata(words) {
+  // The first search knows the beginning of a word (mistr); the second one, for few answers only, the names of other kinds
+  const start = words.replace(/[^\p{L}\p{N}. ]/gu, ' ').trim();
+  const kinds = MAKERS.map((kind) => `${KIND}=${kind}`).join('|');
+  const makers = await askOnce({ action: 'query', list: 'search', srsearch: `${start}* haswbstatement:${kinds}`, srlimit: '10' });
+  const ids = (makers.query?.search ?? []).map((s) => s.title);
+  if (ids.length < 3) {
+    const others = await askOnce({ action: 'wbsearchentities', search: words, language: 'en', limit: '10' });
+    ids.push(...(others.search ?? []).map((s) => s.id).filter((id) => !ids.includes(id)));
+  }
+  if (!ids.length) return [];
+  const { entities = {} } = await askOnce({ action: 'wbgetentities', ids: ids.join('|'), props: 'claims|labels|descriptions', languages: 'en|mul' });
+  const found = ids.flatMap((id) => {
+    const entity = entities[id];
+    const label = labelOf(entity);
+    const site = claims(entity, WEBSITE).map((c) => valueOf(c).replace(/^http:/, 'https:')).find((url) => URL.canParse(url));
+    const isMaker = isCompany(entity) || claims(entity, KIND).some((c) => MAKERS.includes(valueOf(c).id));
+    // A town, a person, an episode, or another name that does not have these letters
+    if (!site || !label || label.length > 40 || !` ${label.toLowerCase()}`.includes(` ${words}`)) return [];
+    if (!isMaker && (claims(entity, PLACE).length || claims(entity, BIRTH).length)) return [];
+    return [{ name: shortName(label), note: entity.descriptions?.en?.value ?? '', site: new URL(site).origin, rank: 2 * isMaker + isCompany(entity) + 2 * label.toLowerCase().startsWith(words) + 4 * (label.toLowerCase() === words), french: isFrom(entity, FRANCE) }];
+  }).sort((a, b) => b.rank - a.rank);
+  // Figma, its product and its company: one line
+  return found.filter((a, i) => found.findIndex((b) => b.name.toLowerCase() === a.name.toLowerCase()) === i);
+}
+async function namedInRegister(words) {
+  const { results = [] } = await getJson(`https://recherche-entreprises.api.gouv.fr/search?${new URLSearchParams({ q: words, per_page: '25', etat_administratif: 'A' })}`);
+  const word = words.toLowerCase();
+  return results.filter((r) => r.nom_raison_sociale?.toLowerCase().startsWith(word) && (STAFF[r.tranche_effectif_salarie] || r.categorie_entreprise === 'GE')).map((r) => {
+    const { name, city, staff, siren } = registerOf(r);
+    return { name: capital(shortName(name)), note: ['French company', city, staff && `${staff} employees`].filter(Boolean).join(', '), siren, french: true };
+  });
+}
+export async function namesLike(words) {
+  // One of the two can be silent: the other one still answers, and the list is not whole
+  let isWhole = true;
+  const [known, french] = await Promise.all([namedInWikidata(words), namedInRegister(words)].map((list) => list.catch(() => {
+    isWhole = false;
+    return [];
+  })));
+  const isSame = (a, b) => a.name.toLowerCase() === b.name.toLowerCase();
+  // Alstom is in both: one line, with its site and its number
+  await Promise.all(known.filter((n) => n.french).slice(0, 3).map(async (k) => {
+    const same = french.filter((f) => isSame(f, k));
+    k.siren = same.length === 1 ? same[0].siren : (await registered(k.name, true).catch(() => null))?.siren;
+  }));
+  const others = french.filter((f) => !known.some((k) => k.siren === f.siren || isSame(k, f))).slice(0, 3);
+  const names = [...known.slice(0, 7 - others.length), ...others].map(({ name, note, site, siren }) => ({ name, note, site, siren }));
+  return { names, isWhole };
+}
+const isFrom = (entity, country) => claims(entity, COUNTRY).some((c) => valueOf(c).id === country);
 function registerOf(found) {
   const { siren, siege, dirigeants, finances } = found;
   const parent = (dirigeants ?? []).find((d) => d.type_dirigeant === 'personne morale' && /^Président/i.test(d.qualite ?? ''))?.denomination;
@@ -328,13 +416,13 @@ function registerOf(found) {
 }
 const pageOf = (siren) => `https://annuaire-entreprises.data.gouv.fr/entreprise/${siren}`;
 // What proves that a site is the one of a French company: its number, or the postcode of its head office; null when it is not in the register
-export async function frenchProofs(name) {
-  const found = await registered(name);
+export async function frenchProofs(name, siren) {
+  const found = siren ? await bySiren(siren) : await registered(name);
   return found && { siren: found.siren, postcode: found.siege?.code_postal };
 }
-async function frenchCompany(tool, rss) {
+async function frenchCompany(tool, rss, numbered) {
   const given = tool.company?.name;
-  const found = await registered(given ?? tool.name, Boolean(given));
+  const found = numbered ?? await registered(given ?? tool.name, Boolean(given));
   if (!found) return null;
   const name = given ?? tool.name;
   const ceo = headOf(found, pageOf(found.siren));
@@ -347,14 +435,15 @@ async function frenchCompany(tool, rss) {
 export async function companyOf(tool, rss) {
   const given = tool.company;
   if (given?.coins) return { name: given.name, coins: await coinsOf(given.coins), events: [] };
+  const numbered = tool.siren ? await bySiren(tool.siren) : null;
   const entity = await entityOf(given, tool.name);
-  if (!entity) return frenchCompany(tool, rss);
+  if (!entity || (numbered && !isSameCompany(entity, numbered))) return frenchCompany(tool, rss, numbered);
   const name = given?.name ?? labelOf(entity) ?? tool.name;
   if (isCoin(entity)) return coinOf(name);
   const names = given?.news ?? [...new Set([labelOf(entity) === `${name} AI` ? `${name} AI` : shortName(name), shortName(name)])];
   // A French company that Wikidata knows (Galadrim) is in the register too, which gives its CEO when nobody else does (Alstom)
-  const isFromFrance = claims(entity, COUNTRY).some((c) => valueOf(c).id === FRANCE) || claims(entity, SIREN).length > 0;
-  const found = isFromFrance ? await registered(shortName(name), true).catch(() => null) : null;
+  const isFromFrance = isFrom(entity, FRANCE) || claims(entity, SIREN).length > 0;
+  const found = numbered ?? (isFromFrance ? await registered(shortName(name), true).catch(() => null) : null);
   const ceo = await checkCeo(await ceoOf(entity), names, rss) ?? (found && headOf(found, pageOf(found.siren)));
   const symbol = given?.stock ?? await symbolOf(entity);
   const stock = symbol ? await priceOf(symbol).catch(() => null) : null;

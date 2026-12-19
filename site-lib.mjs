@@ -57,8 +57,8 @@ async function provenSite(host, name, { siren, postcode }) {
   if (!isProven) throw new Error(`${host} is the site of somebody else`);
   return home.url;
 }
-async function guessedSites(name) {
-  const proofs = await frenchProofs(name);
+async function guessedSites(name, siren) {
+  const proofs = await frenchProofs(name, siren);
   if (!proofs) return [];
   const words = [...new Set([slug(name), compact(name)])];
   const hosts = [...words.flatMap((w) => ['com', 'fr', 'ai', 'io'].map((end) => `${w}.${end}`)), ...['group.com', 'groupe.com', 'groupe.fr'].map((end) => `${slug(name)}-${end}`)];
@@ -66,9 +66,12 @@ async function guessedSites(name) {
 }
 
 // The sites of the company with this name
-async function sitesOf(name) {
+async function sitesOf(name, siren) {
+  // With its number, a site that writes it is sure; Wikidata could give the one of a company with the same name
+  const proven = siren ? await guessedSites(name, siren).catch(() => []) : [];
+  if (proven.length) return proven;
   const official = await officialSites(name).catch(() => []);
-  return official.length ? official : guessedSites(name);
+  return official.length || siren ? official : guessedSites(name);
 }
 // What a site offers to follow: its feed, and its changelog when the plugin of WordPress makes it
 async function followable(address, name) {
@@ -128,18 +131,20 @@ async function allCoins(name) {
 }
 
 // What to add to a tool that has only a name; null when nothing is found: it then follows the press
-export async function discover(name) {
+export async function discover({ name, siren, company, site }) {
   if (COINS.test(slug(name))) return allCoins(name);
-  const sites = await sitesOf(name).catch(() => []);
-  const own = sites.find((s) => hasDomain(s, name));
+  const maker = siren && company ? company.name : name;
+  // The site of the name chosen in the form is the first one to read
+  const sites = [...new Set([...(site ? [`${site}/`] : []), ...await sitesOf(maker, siren).catch(() => [])])];
+  const own = sites.find((s) => hasDomain(s, maker));
   const feed = await namedFeed(name, own).catch(() => null);
   if (feed) return { sources: [feedSource(feed)], found: true, ...(own && { site: new URL(own).origin }) };
   for (const address of sites.slice(0, 4)) {
-    const found = await followable(address, name).catch(() => null);
+    const found = await followable(address, maker).catch(() => null);
     if (found) return { ...found, found: true };
   }
   // The press of its country speaks more of a French company (ChapsVision)
-  if (await frenchProofs(name).catch(() => null)) return { sources: [{ ...pressSource(name), french: true }] };
+  if (siren || await frenchProofs(name).catch(() => null)) return { sources: [{ ...pressSource(name), french: true }] };
   return null;
 }
 

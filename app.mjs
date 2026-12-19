@@ -7,7 +7,7 @@ import { readFile, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { priceOf } from './company-lib.mjs';
+import { nameCompany, namesLike, priceOf } from './company-lib.mjs';
 import { discover } from './site-lib.mjs';
 import { asideTools, complete, editTool, fieldsOf, forgetTool, isBare, makeTool, pressSource, readTools, removedTools, removeTool, restoreTool, sameCompany, saveTools } from './tools-lib.mjs';
 
@@ -82,6 +82,20 @@ async function searchFeeds(res, query) {
   }
 }
 
+// The names proposed while one is typed, kept for the next time that the same letters are typed
+const namesKept = new Map();
+async function searchNames(res, query) {
+  const words = decodeURIComponent(query).trim().toLowerCase();
+  if (words.length < 2) return send(res, 200, { names: [] });
+  if (!namesKept.has(words)) {
+    const { names, isWhole } = await namesLike(words);
+    if (!names.length || !isWhole) return send(res, 200, { names });
+    if (namesKept.size >= 200) namesKept.clear();
+    namesKept.set(words, names);
+  }
+  return send(res, 200, { names: namesKept.get(words) });
+}
+
 // The icon that Feedly knows for a feed
 async function feedIcon(feed) {
   const stream = encodeURIComponent(`feed/${feed}`);
@@ -89,12 +103,17 @@ async function feedIcon(feed) {
   return [info.iconUrl, info.visualUrl].find(isAddress);
 }
 
-// Without a repository, the icon that Feedly knows for the feed
+// Without a repository, the icon that Feedly knows for the feed, or else the one of its site
 async function addIcon(tool) {
   const feed = tool.sources.find((s) => s.type === 'feedly')?.feed;
-  if (tool.logo || tool.logoUrl || !feed) return;
-  const icon = await feedIcon(feed);
+  if (tool.logo || tool.logoUrl) return;
+  const icon = (feed && await feedIcon(feed)) ?? (tool.site && await siteIcon(tool.site));
   if (icon) tool.logoUrl = icon;
+}
+
+async function siteIcon(site) {
+  const address = `https://icons.duckduckgo.com/ip3/${new URL(site).host}.ico`;
+  return fetch(address, { signal: AbortSignal.timeout(10_000) }).then((r) => (r.ok ? address : undefined)).catch(() => undefined);
 }
 
 // Builds the page with a new tool, and counts its news
@@ -111,11 +130,13 @@ async function addTool(req, res, tools) {
     const body = await readBody(req);
     anyway = body.anyway === true;
     tool = makeTool(tools, body);
+    if (isAddress(body.site)) tool.site = new URL(body.site).origin;
+    await nameCompany(tool);
   } catch (error) {
     return send(res, 400, { error: error.message });
   }
   // With its name alone, its feed and its site are looked for
-  const found = isBare(tool) && await discover(tool.name).catch(() => null);
+  const found = isBare(tool) && await discover(tool).catch(() => null);
   if (found) complete(tools, tool, found);
   // Its company is already followed: the page asks first, then the tools share one card of company
   const lastBuild = await readFile(join(DIST, 'data.json'), 'utf8').then(JSON.parse).catch(() => ({ tools: [] }));
@@ -151,6 +172,7 @@ async function changeTool(req, res, tools, id) {
   let tool;
   try {
     tool = editTool(tools, id, await readBody(req));
+    if (tool.siren !== tools[index].siren) await nameCompany(tool);
   } catch (error) {
     return send(res, 400, { error: error.message });
   }
@@ -264,6 +286,8 @@ async function api(req, res) {
   if (req.method === 'POST' && req.url === '/api/show') return showPages(res);
   const search = req.method === 'GET' && /^\/api\/feeds\?q=([^&]{1,200})$/.exec(req.url);
   if (search) return searchFeeds(res, search[1]);
+  const typed = req.method === 'GET' && /^\/api\/names\?q=([^&]{1,200})$/.exec(req.url);
+  if (typed) return searchNames(res, typed[1]);
   const tools = await readTools();
   if (req.method === 'GET' && req.url === '/api/tools') {
     const own = new Set((await asideTools()).map((t) => t.id));

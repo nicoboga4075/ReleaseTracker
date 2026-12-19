@@ -477,18 +477,19 @@ async function productsFor({ id, name, site = 'wikipedia' }, sources) {
 // The company of a tool: its CEO and its news are read again every 6 hours, the price of its share at each build.
 // { at } alone when the tool has none, so that it is not searched each time
 async function companyFor(tool) {
+  const given = JSON.stringify(tool.siren ? [tool.company, tool.siren] : tool.company);
   const last = lastBuild.tools.find((t) => t.id === tool.id && t.name === tool.name)?.company;
-  const known = last?.given === JSON.stringify(tool.company) ? last : undefined;
+  const known = last?.given === given ? last : undefined;
   if (known && now - new Date(known.at) < 6 * 36e5) {
     if (known.coins) return { ...known, coins: await coinsOf(known.coins) };
     if (!known.symbol) return known;
     return { ...known, stock: await priceOf(known.symbol).catch(() => known.stock) };
   }
   try {
-    const company = await once(`company ${JSON.stringify(tool.company ?? tool.name)}`, () => companyOf(tool, rss));
+    const company = await once(`company ${given ?? tool.name} ${tool.company ? '' : tool.name}`, () => companyOf(tool, rss));
     const at = company?.events === null ? new Date(0) : now;
     if (company?.events === null) console.log(`${tool.name}, the news of its company: Google News did not answer, tried again at the next update`);
-    return { at: at.toISOString(), given: JSON.stringify(tool.company), ...company, events: company?.events ?? known?.events ?? [] };
+    return { at: at.toISOString(), given, ...company, events: company?.events ?? known?.events ?? [] };
   } catch (error) {
     console.error(`${tool.name}, its company: ${error.message}`);
     return known;

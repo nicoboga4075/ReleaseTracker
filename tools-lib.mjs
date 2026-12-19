@@ -154,6 +154,17 @@ function checkDuns(duns) {
   return digits;
 }
 
+// The SIREN of a French company (nine digits), or its SIRET (fourteen, that begin with it): the SIREN is kept.
+// Its last digit checks the others, so a mistake is seen at once
+function checkSiren(number) {
+  const digits = number.replace(/[\s.-]/g, '');
+  if (!digits) return '';
+  const siren = digits.slice(0, 9);
+  const sum = [...siren].reduce((total, d, i) => total + (i % 2 ? [0, 2, 4, 6, 8, 1, 3, 5, 7, 9][d] : Number(d)), 0);
+  if (!/^(?:\d{9}|\d{14})$/.test(digits) || sum % 10) throw new Error(`${number.trim()} is not a SIREN (nine digits) or a SIRET (fourteen digits): check it and try again.`);
+  return siren;
+}
+
 // The names of a company: Alphabet (Google) is also Alphabet, and Google
 function companyNames({ name, news = [] }) {
   const inside = /\(([^()]+)\)/.exec(name)?.[1];
@@ -183,11 +194,11 @@ const isOwnPress = (source, name) => source.type === 'press' && source.query ===
 // What the page can change in a tool: its name, its repository, its feed, the agents and the company given by hand.
 // Its other sources (the reader of the Claude changelog, the articles of a site about several tools) stay as they are
 const isPlain = { github: (s) => s.type === 'github', feed: (s) => s.type === 'feedly' && !s.match && !s.kind && !s.upcoming };
-export function fieldsOf({ id, name, sources, agents = [], company, duns = '' }) {
+export function fieldsOf({ id, name, sources, agents = [], company, siren = '', duns = '' }) {
   const repo = sources.find(isPlain.github);
   const feed = sources.find(isPlain.feed);
   const others = sources.filter((s) => s !== repo && s !== feed && !isOwnPress(s, name)).length;
-  return { id, name, repo: repo?.repo ?? '', feed: feed?.feed ?? '', agents, company: company?.name ?? '', duns, others };
+  return { id, name, repo: repo?.repo ?? '', feed: feed?.feed ?? '', agents, company: company?.name ?? '', siren, duns, others };
 }
 // Puts the new source in the place of the old one; the same one stays as it is, none takes it away
 function swap(sources, old, source) {
@@ -200,7 +211,7 @@ function setOrDelete(tool, field, value) {
   else delete tool[field];
 }
 // The tool with its new fields; it keeps its id, its color and its place. Throws an Error with a sentence for the user
-export function editTool(tools, id, { name = '', repo = '', feed = '', agents = [], company = '', duns = '' }) {
+export function editTool(tools, id, { name = '', repo = '', feed = '', agents = [], company = '', siren = '', duns = '' }) {
   const old = tools.find((t) => t.id === id);
   const others = tools.filter((t) => t !== old);
   const tool = { ...old, name: checkName(others, name) };
@@ -217,6 +228,7 @@ export function editTool(tools, id, { name = '', repo = '', feed = '', agents = 
   }
   const named = checkAgents(agents);
   setOrDelete(tool, 'agents', named.length ? named : null);
+  setOrDelete(tool, 'siren', checkSiren(siren));
   setOrDelete(tool, 'duns', checkDuns(duns));
   const maker = checkCompany(company);
   // The same company keeps its Wikidata number and its share
@@ -227,7 +239,7 @@ export function editTool(tools, id, { name = '', repo = '', feed = '', agents = 
 // A tool that has only its name
 export const isBare = (tool) => tool.sources.every((s) => isOwnPress(s, tool.name));
 // A new tool from a name, feeds, GitHub repositories, the names of its agents and assistants, its company, and a color; throws an Error with a sentence for the user
-export function makeTool(tools, { name: given = '', feeds = [], repos = [], agents = [], company = '', duns = '', color }) {
+export function makeTool(tools, { name: given = '', feeds = [], repos = [], agents = [], company = '', siren = '', duns = '', color }) {
   const name = checkName(tools, given);
   const id = /^[a-z]/.test(slug(name)) ? slug(name) : `t-${slug(name)}`;
   const tool = { id, name, color: COLORS[tools.length % COLORS.length], sources: [] };
@@ -241,6 +253,7 @@ export function makeTool(tools, { name: given = '', feeds = [], repos = [], agen
   if (named.length) tool.agents = named;
   const maker = checkCompany(company);
   if (maker) tool.company = { name: maker };
+  setOrDelete(tool, 'siren', checkSiren(siren));
   setOrDelete(tool, 'duns', checkDuns(duns));
   const repo = tool.sources.find((s) => s.type === 'github')?.repo;
   if (repo) tool.logoUrl = accountLogo(repo);

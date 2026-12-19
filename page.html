@@ -73,9 +73,9 @@ img.web { border-radius: 6px; object-fit: cover; }
 dialog { width: min(480px, calc(100vw - 32px)); padding: 22px 24px 24px; border: 1px solid var(--line); border-radius: 8px; background: var(--side); color: var(--text); }
 dialog::backdrop { background: rgb(10 13 20 / 70%); }
 .dialog-head { display: flex; align-items: center; }
-.dialog-head h2 { font-size: 20px; font-weight: 600; }
+.dialog-head h2 { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 600; }
 /* A long list scrolls by itself: the form to add a tool stays in view under it (three tools and a half at least) */
-#followed { list-style: none; margin: 14px 0 0; padding: 0 10px 0 0; max-height: max(205px, calc(100vh - 780px)); overflow-y: auto; }
+#followed { list-style: none; margin: 14px 0 0; padding: 0 10px 0 0; max-height: max(205px, calc(100vh - 830px)); overflow-y: auto; }
 #followed li { display: grid; grid-template-columns: 28px 1fr auto auto; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--card); }
 #followed img { width: 26px; height: 26px; }
 #followed small { display: block; color: var(--muted); font-size: 12px; }
@@ -108,8 +108,10 @@ dialog::backdrop { background: rgb(10 13 20 / 70%); }
 #options[open] summary::before { transform: translateY(-2px) rotate(45deg); }
 #options summary .need { margin-left: auto; }
 #options[open] summary { margin-bottom: 8px; }
-#options label + label { margin-top: 12px; }
+#options label + label, #options .pair { margin-top: 12px; }
 #add .row { display: flex; gap: 8px; }
+#add .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+#add .pair input { width: 100%; min-width: 0; }
 #add .row input { flex: 1; min-width: 0; }
 #add .find { flex: none; height: 40px; font-size: 13px; }
 #add .open { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 4px; color: var(--muted); }
@@ -127,6 +129,14 @@ dialog::backdrop { background: rgb(10 13 20 / 70%); }
 .suggest .none { padding: 4px 2px; font-size: 12px; }
 .suggest .none.bad { color: var(--bad); }
 @media (max-width: 560px) { dialog { padding: 18px 16px 20px; } .edit span { display: none; } #followed li { gap: 8px; } #add .row { flex-wrap: wrap; } #add .row input { flex-basis: calc(100% - 48px); } #add .find { width: 100%; justify-content: center; } }
+/* The names proposed while one is typed: above the rest of the form, which does not move */
+.names { position: relative; }
+#names { position: absolute; top: 100%; left: 0; right: 0; z-index: 2; margin-top: 4px; padding: 6px; background: var(--page); border: 1.5px solid var(--signal); border-radius: 4px; box-shadow: 0 12px 28px rgb(10 13 20 / 60%); }
+#names button { grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; }
+#names button > :first-child { grid-row: 1 / span 2; }
+#names small { grid-column: 2 / -1; }
+#names button:focus-visible { background: var(--card); outline: none; }
+#names img { width: 26px; height: 26px; padding: 2px; border-radius: 6px; background: #fff; object-fit: contain; }
 #add .hint { font-size: 12px; color: var(--muted); }
 #add .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 #add .actions .button { white-space: nowrap; }
@@ -206,7 +216,9 @@ main { min-width: 0; padding: 16px 24px 40px 28px; }
 .search:focus-within { border-color: var(--signal); }
 .search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; }
 .search input::placeholder { color: var(--muted); opacity: 1; }
-#filters .search { height: 36px; margin: 0 14px 10px; padding: 0 10px; background: var(--card); font-size: 14px; }
+#filters .search, #manager .search { height: 36px; margin: 0 14px 10px; padding: 0 10px; background: var(--card); font-size: 14px; }
+#manager .search { margin: 14px 0 0; }
+#no-followed { margin: 10px 0 0; font-size: 14px; color: var(--muted); }
 #no-tool { margin: 0; padding: 4px 14px; font-size: 14px; color: var(--muted); }
 .period { display: flex; align-items: center; margin: 0; border: 0; background: var(--button); border-radius: 4px; padding: 3px; }
 .period svg { margin: 0 4px 0 7px; color: var(--muted); }
@@ -347,14 +359,17 @@ footer svg.i { width: 16px; height: 16px; }
 </main>
 <footer><span><svg class="i" aria-hidden="true"><use href="#i-checkmark"/></svg><span id="updated"></span></span><output id="count"></output><span>Pictures and articles via <a href="https://feedly.com">Feedly</a>, <a href="https://www.testingcatalog.com">TestingCatalog</a> and <a href="https://newsia.fr">NewsIA</a></span></footer>
 <dialog id="manager" aria-labelledby="manager-title">
-  <div class="dialog-head"><h2 id="manager-title">Your tools</h2><button class="icon-button" type="button" id="close" title="Close" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-dismiss"/></svg></button></div>
+  <div class="dialog-head"><h2 id="manager-title"><svg class="i" aria-hidden="true"><use href="#i-apps"/></svg>My tools</h2><button class="icon-button" type="button" id="close" title="Close" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-dismiss"/></svg></button></div>
+  <label class="search"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><input id="find-followed" type="search" placeholder="Find a tool" aria-label="Find a tool in this list" autocomplete="off" spellcheck="false"></label>
+  <p id="no-followed" role="status" hidden>No tool has this name.</p>
   <ul id="followed"></ul>
   <form id="add" novalidate>
     <h3 id="form-title">Add a tool</h3>
-    <div class="field">
+    <div class="field names">
       <label class="name" for="name">Name <span class="need must" aria-hidden="true">Required</span></label>
       <input id="name" name="name" required maxlength="40" placeholder="Node.js" autocomplete="off" aria-describedby="name-error">
       <span id="name-error" role="alert"></span>
+      <ul class="suggest" id="names" aria-label="Names proposed" hidden></ul>
     </div>
     <p class="hint" id="form-hint"></p>
     <div class="field">
@@ -371,7 +386,16 @@ footer svg.i { width: 16px; height: 16px; }
       <summary>More options <span class="need">Optional</span></summary>
       <label>Its agents and assistants, separated by commas: the page finds most of them by itself<input name="agents" placeholder="Claude Code, Cowork" autocomplete="off" spellcheck="false"></label>
       <label>Its company, only if it has another name<input name="company" maxlength="60" placeholder="Microsoft" autocomplete="off" spellcheck="false"></label>
-      <label>The DUNS number of its company, nine digits<input name="duns" maxlength="13" inputmode="numeric" placeholder="12-345-6789" autocomplete="off" spellcheck="false"></label>
+      <div class="pair">
+        <div class="field">
+          <label class="name" for="siren">SIREN or SIRET</label>
+          <input id="siren" name="siren" maxlength="20" inputmode="numeric" placeholder="339 151 631" title="The number of a French company: the right one is then found, even when others share its name" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="field">
+          <label class="name" for="duns">DUNS</label>
+          <input id="duns" name="duns" maxlength="13" inputmode="numeric" placeholder="12-345-6789" title="The nine digits that Dun &amp; Bradstreet gives to the company" autocomplete="off" spellcheck="false">
+        </div>
+      </div>
     </details>
     <div class="actions">
       <button class="button primary" type="submit" id="save"></button>
@@ -749,13 +773,17 @@ function fitTools() {
   list.style.maxHeight = `${Math.max(FEWEST * row, list.offsetHeight - over)}px`;
   list.scrollTop = scrollTop;
 }
-// The tools with these words in their name or in the one of their company; those already chosen stay in view
+// The tools with these words in their name or in the one of their company
+function finder(value) {
+  const words = simple(value).split(/\s+/).filter(Boolean);
+  return (t) => words.every((w) => simple(`${t.name} ${t.company?.name ?? ''}`).includes(w));
+}
+// In the list on the left, those already chosen stay in view
 function findTools() {
-  const words = simple($('find-tool').value).split(/\s+/).filter(Boolean);
+  const isFound = finder($('find-tool').value);
   for (const { group, id, button } of pickers) {
     if (group !== 'tool') continue;
-    const names = simple(`${byId[id].name} ${byId[id].company?.name ?? ''}`);
-    button.hidden = !state.tool.has(id) && !words.every((w) => names.includes(w));
+    button.hidden = !state.tool.has(id) && !isFound(byId[id]);
   }
   $('no-tool').hidden = Boolean($('tools').querySelector(':scope > :not([hidden])'));
   fitTools();
@@ -815,14 +843,16 @@ function askFirst(again) {
 let editing = null;
 function setForm(tool = null) {
   editing = tool;
+  chosen = null;
+  closeNames();
   const form = $('add');
   form.reset();
   if (tool) {
     Object.assign(form.elements.name, { value: tool.name });
-    for (const field of ['repo', 'feed', 'company', 'duns']) form.elements[field].value = tool[field];
+    for (const field of ['repo', 'feed', 'company', 'siren', 'duns']) form.elements[field].value = tool[field];
     form.elements.agents.value = tool.agents.join(', ');
   }
-  $('options').open = Boolean(tool?.agents.length || tool?.company || tool?.duns);
+  $('options').open = Boolean(tool?.agents.length || tool?.company || tool?.siren || tool?.duns);
   $('form-title').textContent = tool ? `Edit ${tool.name}` : 'Add a tool';
   const kept = tool?.others === 1 ? 'Its other source stays the same.' : `Its ${tool?.others} other sources stay the same.`;
   if (!tool) $('form-hint').textContent = 'The name is enough: its official feed or its site is then looked for, or else the articles of the press about it. You can also give its repository, its feed or both.';
@@ -869,8 +899,20 @@ function toolRow(t, text, first, last, question, act) {
   yes.onclick = act;
   const row = el('li', {}, logo(t), el('span', {}, el('strong', { textContent: t.name }), detail), first, last);
   row.dataset.tool = t.id;
+  row.tool = t;
   return row;
 }
+// The same search in this list, removed tools included; it keeps its height, so that the form under it does not move
+function findFollowed() {
+  const list = $('followed');
+  const { value } = $('find-followed');
+  if (value && !list.style.minHeight) list.style.minHeight = `${list.offsetHeight}px`;
+  if (!value) list.style.minHeight = '';
+  const isFound = finder(value);
+  for (const row of list.children) row.hidden = !isFound(row.tool);
+  $('no-followed').hidden = [...list.children].some((row) => !row.hidden);
+}
+$('find-followed').oninput = findFollowed;
 function fillManager() {
   const rows = tools.map((t) => {
     const count = entries.filter((e) => toolsOf(e).includes(t.id)).length;
@@ -908,6 +950,7 @@ async function showRemoved() {
     }
     return row;
   }));
+  findFollowed();
 }
 // The page of a repository on GitHub, and of a feed on Feedly (a browser shows the feed itself as code); none while the field is not complete
 const PAGES = {
@@ -966,7 +1009,63 @@ function nameGiven() {
   if (!name) $('name').focus();
   return name;
 }
-$('name').oninput = () => { if ($('name').value.trim()) nameGiven(); };
+// Names proposed while one is typed, with their logo: the one chosen also gives its site and its SIREN
+let chosen = null;
+let typing = 0;
+const closeNames = () => { typing += 1; $('names').hidden = true; };
+function nameRow(found) {
+  const isFollowed = tools.some((t) => simple(t.name) === simple(found.name));
+  const initial = found.name.replace(/[^\p{L}\p{N}]/gu, '').charAt(0).toUpperCase();
+  const picture = logo({ id: 'proposed', name: initial, logo: found.site && `https://icons.duckduckgo.com/ip3/${new URL(found.site).host}.ico` });
+  const pick = el('button', { type: 'button' }, picture, el('strong', { textContent: found.name }), el('span', { textContent: isFollowed ? 'Already followed' : '' }), el('small', { textContent: found.note }));
+  pick.onclick = () => {
+    $('name').value = found.name;
+    $('siren').value = found.siren ? spaced(found.siren) : '';
+    chosen = found;
+    closeNames();
+    nameGiven();
+    $('name').focus();
+  };
+  return el('li', {}, pick);
+}
+async function proposeNames() {
+  closeNames();
+  const words = $('name').value.trim();
+  // The SIREN of a name chosen before goes away with it
+  if (chosen && words !== chosen.name) {
+    if (chosen.siren && $('siren').value === spaced(chosen.siren)) $('siren').value = '';
+    chosen = null;
+  }
+  if (editing || chosen || words.length < 2) return;
+  const turn = typing;
+  // Nothing is asked before a pause in the typing
+  await new Promise((resolve) => { setTimeout(resolve, 300); });
+  if (turn !== typing) return;
+  const { names } = await ask('GET', `/api/names?q=${encodeURIComponent(words)}`).catch(() => ({ names: [] }));
+  if (turn !== typing || !names.length) return;
+  $('names').replaceChildren(...names.map(nameRow));
+  $('names').hidden = false;
+}
+$('name').oninput = () => {
+  if ($('name').value.trim()) nameGiven();
+  proposeNames();
+};
+const nameField = document.querySelector('.names');
+nameField.addEventListener('focusout', (event) => { if (!nameField.contains(event.relatedTarget)) closeNames(); });
+// The arrows go through the names, Escape closes them and not the window
+nameField.addEventListener('keydown', (event) => {
+  if ($('names').hidden) return;
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    closeNames();
+    $('name').focus();
+  }
+  const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+  if (!step) return;
+  event.preventDefault();
+  const places = [$('name'), ...$('names').querySelectorAll('button')];
+  places.at((places.indexOf(document.activeElement) + step) % places.length).focus();
+});
 for (const button of document.querySelectorAll('[data-find]')) {
   const field = button.dataset.find;
   const list = $(`${field}-found`);
@@ -998,11 +1097,12 @@ for (const button of document.querySelectorAll('[data-find]')) {
 }
 
 $('cancel').onclick = () => { setForm(); working(''); };
-$('manage').onclick = () => { fillManager(); setForm(); working(''); $('manager').showModal(); };
+$('manage').onclick = () => { $('find-followed').value = ''; fillManager(); setForm(); working(''); $('manager').showModal(); };
 $('close').onclick = () => $('manager').close();
 $('add').onsubmit = (event) => {
   event.preventDefault();
   if (!nameGiven()) return;
+  closeNames();
   const form = Object.fromEntries(new FormData($('add')));
   const missedOf = (a) => (a.failed.length ? ` ${a.failed.join(' and ')} could not be read.` : '');
   const reading = `Reading the news of ${form.name.trim()}: it can take a minute…`;
@@ -1015,7 +1115,7 @@ $('add').onsubmit = (event) => {
     const missed = missedOf(a);
     return `${a.name} added with ${a.found} pieces of news.${missed}`;
   };
-  const add = (anyway) => change(reading, () => ask('POST', '/api/tools', { name: form.name, repos: [form.repo], feeds: [form.feed], agents, company: form.company, duns: form.duns, anyway }), done, () => add(true));
+  const add = (anyway) => change(reading, () => ask('POST', '/api/tools', { name: form.name, repos: [form.repo], feeds: [form.feed], agents, company: form.company, siren: form.siren, duns: form.duns, site: chosen?.site, anyway }), done, () => add(true));
   add(false);
 };
 // The buttons that change the tools show only when the app answers

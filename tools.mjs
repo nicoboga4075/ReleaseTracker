@@ -2,13 +2,14 @@
 // node tools.mjs help (the app, node app.mjs, does the same from the page)
 import { copyFile } from 'node:fs/promises';
 import { extname } from 'node:path';
+import { nameCompany } from './company-lib.mjs';
 import { discover } from './site-lib.mjs';
 import { complete, findTool, forgetTool, isBare, makeTool, readTools, removedTools, removeTool, restoreTool, sameCompany, saveTools } from './tools-lib.mjs';
 
 const HELP = `Release Tracker: the tools it follows
 
   node tools.mjs list
-  node tools.mjs add "<name>" [--feed <address>]... [--github <owner/repo>]... [--agent <name>]... [--company <name>] [--duns <number>] [--color <#hex>] [--logo <picture.png>]
+  node tools.mjs add "<name>" [--feed <address>]... [--github <owner/repo>]... [--agent <name>]... [--company <name>] [--siren <number>] [--duns <number>] [--color <#hex>] [--logo <picture.png>]
   node tools.mjs remove "<name or id>"
   node tools.mjs restore "<name or id>"
   node tools.mjs forget "<name or id>"
@@ -19,6 +20,7 @@ const HELP = `Release Tracker: the tools it follows
   --github   a GitHub repository: its releases
   --agent    an agent or assistant of the tool, shown with its last piece of news
   --company  the company behind the tool, when it has another name (Microsoft for .NET)
+  --siren    the SIREN or the SIRET of its company, when it is French
   --duns     the DUNS number of its company, nine digits (Dun & Bradstreet)
   --color    the color of the tool on the page (one is picked otherwise)
   --logo     a square PNG picture; without one, the page shows the initial of the tool
@@ -52,6 +54,7 @@ if (command === 'list') {
     else if (option === '--github') options.repos.push(value);
     else if (option === '--agent') options.agents.push(value);
     else if (option === '--company') options.company = value;
+    else if (option === '--siren') options.siren = value;
     else if (option === '--duns') options.duns = value;
     else if (option === '--color') options.color = value;
     else if (option === '--logo') logo = value;
@@ -60,10 +63,11 @@ if (command === 'list') {
   let tool;
   try {
     tool = makeTool(tools, options);
+    await nameCompany(tool);
   } catch (error) {
     fail(error.message);
   }
-  const found = isBare(tool) && await discover(tool.name).catch(() => null);
+  const found = isBare(tool) && await discover(tool).catch(() => null);
   if (found) complete(tools, tool, found);
   if (logo) {
     if (extname(logo).toLowerCase() !== '.png') fail(`${logo} is not a PNG picture.`);
