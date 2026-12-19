@@ -46,7 +46,9 @@ h1 { font-size: 38px; line-height: normal; font-weight: 700; color: #FFFFFF; whi
 #bars i { width: 22px; height: 100%; display: flex; flex-direction: column-reverse; gap: 4px; }
 #bars b { height: 13px; flex: none; border-radius: 3px; background: var(--tool); }
 
-aside { background: var(--side); padding: 18px 0 24px; }
+/* The filters stay in view while the news scroll */
+aside { background: var(--side); }
+#filters { position: sticky; top: 0; max-height: calc(100vh - var(--footer, 37px)); padding: 18px 0 12px; overflow-y: auto; }
 aside h2 { display: flex; align-items: center; gap: 10px; padding: 0 14px 10px; font-size: 16px; font-weight: 600; }
 aside h2:not(:first-child) { margin-top: 26px; }
 .pick { display: grid; grid-template-columns: 28px 1fr auto; align-items: center; gap: 2px 10px; width: 100%; min-height: 40px; padding: 8px 14px 8px 12px; border: 0; border-left: 2px solid transparent; background: none; text-align: left; }
@@ -63,6 +65,9 @@ img.web { border-radius: 6px; object-fit: cover; }
 .pick .n { font-size: 12px; color: var(--muted); }
 .model { color: var(--sky); } .update { color: var(--update); } .article { color: var(--article); } .beta { color: var(--warn); } .security { color: var(--good); } .retired { color: var(--bad); } .upcoming { color: var(--soon); }
 .pick.type strong { color: var(--text); }
+#more-tools { color: var(--muted); }
+#more-tools:hover { background: none; }
+#more-tools span { justify-self: center; font-size: 18px; line-height: 1; }
 
 /* The window to add or remove a tool: only when the page is opened through the app (node app.mjs) */
 .icon-button { display: grid; place-items: center; width: 32px; height: 32px; margin-left: auto; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--muted); }
@@ -213,7 +218,7 @@ footer svg.i { width: 16px; height: 16px; }
   header { height: 84px; gap: 12px; padding: 0 16px; }
   .badge { width: 48px; height: 48px; } .badge svg { width: 28px; height: 28px; }
   h1 { font-size: 26px; }
-  aside { padding: 14px 16px; }
+  #filters { position: static; max-height: none; padding: 14px 16px; }
   aside h2 { padding: 0 0 8px; } aside h2:not(:first-child) { margin-top: 14px; }
   .group { display: flex; flex-wrap: wrap; gap: 8px; }
   .pick { width: auto; display: inline-flex; gap: 8px; padding: 6px 12px; border: 1.5px solid transparent; border-radius: 4px; background: var(--card); }
@@ -240,10 +245,13 @@ footer svg.i { width: 16px; height: 16px; }
   <figure id="bars" aria-label="News shown, per week and per tool"></figure>
 </header>
 <aside aria-label="Filters">
+  <div id="filters">
   <h2><svg class="i" aria-hidden="true"><use href="#i-apps"/></svg>Tools<button id="manage" class="icon-button" type="button" hidden title="Add or remove a tool" aria-label="Add or remove a tool"><svg class="i" aria-hidden="true"><use href="#i-settings"/></svg></button></h2>
   <div id="tools" class="group"></div>
+  <p id="more-tools" class="pick" title="The gear shows them all" hidden><span aria-hidden="true">…</span><strong></strong></p>
   <h2 id="types-title"><svg class="i" aria-hidden="true"><use href="#i-filter"/></svg>Kind of news</h2>
   <div id="types" class="group"></div>
+  </div>
 </aside>
 <main>
   <nav class="views" aria-label="Pages">
@@ -563,8 +571,34 @@ function showView() {
   $('companies-view').hidden = shown !== '#companies';
   for (const id of ['news-view', 'types', 'types-title']) $(id).hidden = shown !== '#news';
   for (const a of document.querySelectorAll('.views a')) a.setAttribute('aria-current', String(a.hash === shown && 'page'));
+  fitTools();
   readPrices();
 }
+// The list of tools leaves room for the kinds of news: the last tools are only counted (the gear shows them all), except those chosen
+const FEWEST = 3;
+function fitTools() {
+  const rows = pickers.filter((p) => p.group === 'tool');
+  const more = $('more-tools');
+  for (const p of rows) p.button.hidden = false;
+  more.hidden = true;
+  if (matchMedia('(max-width: 760px)').matches) return;
+  const footer = document.querySelector('footer').offsetHeight;
+  document.documentElement.style.setProperty('--footer', `${footer}px`);
+  const room = window.innerHeight - document.querySelector('header').offsetHeight - footer;
+  const tooLong = () => $('filters').scrollHeight > room;
+  if (!tooLong()) return;
+  more.hidden = false;
+  const last = rows.slice(FEWEST).filter((p) => !state.tool.has(p.id)).reverse();
+  let hidden = 0;
+  while (hidden < last.length && tooLong()) {
+    last[hidden].button.hidden = true;
+    hidden += 1;
+  }
+  more.hidden = !hidden;
+  more.lastChild.textContent = `${hidden} more ${hidden > 1 ? 'tools' : 'tool'}`;
+}
+window.addEventListener('resize', fitTools);
+document.fonts.ready.then(fitTools);
 window.addEventListener('hashchange', showView);
 function clearFilters() {
   state.tool.clear();
