@@ -31,6 +31,7 @@ The release notes and articles, day by day.
 
 - **New**, with a flash, marks the news of today and yesterday.
 - Filter by tool, kind of news and period, or search.
+- **Find a tool**, above the list on the left, shortens it as you type: the name of a tool or of its company (Anthropic for Claude). The tools already chosen stay in view.
 - **Coming soon** keeps the articles of TestingCatalog and NewsIA about what a company prepares or tests.
 - **Share**, at the end of each piece of news, copies its link or sends it by email, on LinkedIn or with another app.
 - **New on GitHub** announces the new projects of Anthropic, OpenAI, Google Gemini and Microsoft on GitHub that have at least 1,000 stars (Rattle, the language of Anthropic), as some come out without an article.

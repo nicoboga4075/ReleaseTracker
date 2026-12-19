@@ -179,10 +179,11 @@ main { min-width: 0; padding: 16px 24px 40px 28px; }
 #company-cards h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-top: 14px; font-size: 30px; line-height: 1.15; font-weight: 600; font-variant-numeric: tabular-nums; }
 #company-cards h3.none { font-size: 18px; }
 #company-cards h3 span { font-size: 15px; font-weight: 500; }
-.registers { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 0; }
-.registers a { display: flex; align-items: center; gap: 8px; padding: 5px 12px 5px 6px; border-radius: 4px; background: var(--line); font-size: 14px; text-decoration: none; }
+.numbers { display: grid; grid-template-columns: auto auto; justify-content: start; column-gap: 28px; }
+.registers { display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0 0; }
+.registers a { display: flex; align-items: center; gap: 6px; padding: 4px 8px 4px 5px; border-radius: 4px; background: var(--line); font-size: 13px; text-decoration: none; }
 .registers a:hover { background: var(--hover); }
-.registers img { width: 22px; height: 22px; border-radius: 4px; }
+.registers img { width: 20px; height: 20px; border-radius: 4px; }
 .coins { margin: 14px 0 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
 .coins li { display: grid; grid-template-columns: 1fr auto 70px; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line); }
 .coins b { font-weight: 500; }
@@ -205,6 +206,8 @@ main { min-width: 0; padding: 16px 24px 40px 28px; }
 .search:focus-within { border-color: var(--signal); }
 .search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; }
 .search input::placeholder { color: var(--muted); opacity: 1; }
+#filters .search { height: 36px; margin: 0 14px 10px; padding: 0 10px; background: var(--card); font-size: 14px; }
+#no-tool { margin: 0; padding: 4px 14px; font-size: 14px; color: var(--muted); }
 .period { display: flex; align-items: center; margin: 0; border: 0; background: var(--button); border-radius: 4px; padding: 3px; }
 .period svg { margin: 0 4px 0 7px; color: var(--muted); }
 .period label { position: relative; }
@@ -279,6 +282,7 @@ footer svg.i { width: 16px; height: 16px; }
   h1 { font-size: 26px; }
   #filters { position: static; max-height: none; padding: 14px 16px; }
   aside h2 { padding: 0 0 8px; } aside h2:not(:first-child) { margin-top: 14px; }
+  #filters .search { margin: 0 0 10px; } #no-tool { padding: 0; }
   .group { display: flex; flex-wrap: wrap; gap: 8px; }
   .pick { width: auto; display: inline-flex; gap: 8px; padding: 6px 12px; border: 1.5px solid transparent; border-radius: 4px; background: var(--card); }
   .pick[aria-pressed=true] { border-color: var(--pop); }
@@ -306,7 +310,9 @@ footer svg.i { width: 16px; height: 16px; }
 <aside aria-label="Filters">
   <div id="filters">
   <h2><svg class="i" aria-hidden="true"><use href="#i-apps"/></svg>Tools<button id="manage" class="icon-button" type="button" hidden title="Add or remove a tool" aria-label="Add or remove a tool"><svg class="i" aria-hidden="true"><use href="#i-settings"/></svg></button></h2>
+  <label class="search"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><input id="find-tool" type="search" placeholder="Find a tool" aria-label="Find a tool" autocomplete="off" spellcheck="false"></label>
   <div id="tools" class="group"></div>
+  <p id="no-tool" role="status" hidden>No tool has this name.</p>
   <h2 id="types-title"><svg class="i" aria-hidden="true"><use href="#i-filter"/></svg>Kind of news</h2>
   <div id="types" class="group"></div>
   </div>
@@ -663,14 +669,13 @@ const REGISTERS = [
 ];
 const spaced = (number) => number.replace(/^(\d{3})(\d{3})(\d{3})/, '$1 $2 $3 ').trim();
 // Dun & Bradstreet gives a DUNS number to a person who looks for it, not to a program: without it, the card opens this search
-const dunsRow = (duns) => [el('h4', { textContent: 'DUNS' }), el('p', {}, duns ? duns.replace(/^(\d{2})(\d{3})(\d{4})$/, '$1-$2-$3') : el('a', { href: 'https://www.dnb.com/en-us/smb/duns/duns-lookup.html', target: '_blank', rel: 'noopener', textContent: 'Look for it at Dun & Bradstreet', title: 'Then write it in the gear: Edit, More options' }))];
+const dunsRow = (duns) => [el('h4', { textContent: 'DUNS' }), el('p', {}, duns ? duns.replace(/^(\d{2})(\d{3})(\d{4})$/, '$1-$2-$3') : el('a', { href: 'https://www.dnb.com/en-us/smb/duns/duns-lookup.html', target: '_blank', rel: 'noopener', textContent: 'Look for it', title: 'At Dun & Bradstreet. Then write it in the gear: Edit, More options' }))];
 function registerRows({ siren, siret, name, since, city, staff, parent, accounts }, duns) {
   const link = (href, ...content) => el('a', { href, target: '_blank', rel: 'noopener' }, ...content);
   const facts = [since && `Since ${since}`, city, staff && `${staff} employees`].filter(Boolean).join(', ');
   const rows = [el('h4', { textContent: 'In the French register' }), el('p', {}, link(`https://annuaire-entreprises.data.gouv.fr/entreprise/${siren}`, facts), ...(parent ? [el('small', { textContent: `Its president is another company, ${parent}` })] : []))];
-  rows.push(el('h4', { textContent: 'SIREN' }), el('p', { textContent: spaced(siren) }));
-  if (siret) rows.push(el('h4', { textContent: 'SIRET of its head office' }), el('p', { textContent: spaced(siret) }));
-  rows.push(...dunsRow(duns));
+  const numbers = [[el('h4', { textContent: 'SIREN' }), el('p', { textContent: spaced(siren) })], siret && [el('h4', { textContent: 'SIRET of its head office' }), el('p', { textContent: spaced(siret) })], dunsRow(duns)];
+  rows.push(el('div', { className: 'numbers' }, ...numbers.filter(Boolean).map((row) => el('div', {}, ...row))));
   const { turnover, result } = accounts ?? {};
   const figures = [turnover && `Turnover ${euros(turnover)}`, result && `${result < 0 ? 'Loss' : 'Profit'} ${euros(result)}`].filter(Boolean).join(', ');
   if (figures) rows.push(el('h4', { textContent: `Accounts of ${accounts.year}` }), el('p', { textContent: figures }));
@@ -688,9 +693,10 @@ function companyCard([t, ...others]) {
     card.append(el('h4', { textContent: 'CEO' }), el('p', {}, el('a', { href: c.ceo.url, target: '_blank', rel: 'noopener', textContent: c.ceo.name }), el('small', { textContent: details })));
   }
   const duns = [t, ...others].find((o) => o.duns)?.duns ?? c.duns;
-  if (c.register) card.append(...registerRows(c.register, duns));
-  else if (duns) card.append(...dunsRow(duns));
+  // All that follows the CEO scrolls in the card, which keeps its size
   const news = el('div', { className: 'rest' });
+  if (c.register) news.append(...registerRows(c.register, duns));
+  else if (duns) news.append(...dunsRow(duns));
   for (const [kind, name] of Object.entries(EVENTS)) {
     const list = (c.events ?? []).filter((e) => e.kind === kind);
     if (list.length) news.append(el('h4', { textContent: name }), el('ul', {}, ...list.map((e) => el('li', {}, el('a', { href: e.url, target: '_blank', rel: 'noopener', textContent: e.title }), el('small', { textContent: `${longDay(e.date)}, ${e.site}` })))));
@@ -739,10 +745,22 @@ function fitTools() {
   const room = window.innerHeight - document.querySelector('header').offsetHeight - footer;
   const over = $('filters').scrollHeight - room;
   if (over <= 0) return;
-  const row = list.offsetHeight / list.children.length;
+  const row = list.offsetHeight / Math.max(1, list.querySelectorAll(':scope > :not([hidden])').length);
   list.style.maxHeight = `${Math.max(FEWEST * row, list.offsetHeight - over)}px`;
   list.scrollTop = scrollTop;
 }
+// The tools with these words in their name or in the one of their company; those already chosen stay in view
+function findTools() {
+  const words = simple($('find-tool').value).split(/\s+/).filter(Boolean);
+  for (const { group, id, button } of pickers) {
+    if (group !== 'tool') continue;
+    const names = simple(`${byId[id].name} ${byId[id].company?.name ?? ''}`);
+    button.hidden = !state.tool.has(id) && !words.every((w) => names.includes(w));
+  }
+  $('no-tool').hidden = Boolean($('tools').querySelector(':scope > :not([hidden])'));
+  fitTools();
+}
+$('find-tool').oninput = findTools;
 window.addEventListener('resize', fitTools);
 document.fonts.ready.then(fitTools);
 window.addEventListener('hashchange', showView);
@@ -752,6 +770,8 @@ function clearFilters() {
   state.words = [];
   state.days = ALL;
   $('search').value = '';
+  $('find-tool').value = '';
+  findTools();
   document.querySelector(`input[value="${ALL}"]`).checked = true;
   show();
   $('search').focus();
