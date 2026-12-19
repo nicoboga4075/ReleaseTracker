@@ -92,6 +92,20 @@ dialog::backdrop { background: rgb(10 13 20 / 70%); }
 #add input { height: 40px; padding: 0 12px; background: var(--page); border: 1.5px solid var(--line); border-radius: 4px; color: var(--text); }
 #add input:focus { border-color: var(--signal); outline: none; }
 #add .field { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+/* Whether a field must be filled: at the end of the line of its name, above the right edge of the field */
+#add .name, #options summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.need { flex: none; padding: 0 8px; border: 1px solid var(--line); border-radius: 10px; font-size: 11px; font-weight: 500; line-height: 1.5; color: var(--muted); }
+.need.must { border-color: var(--signal); background: var(--signal); color: var(--deep); }
+#add input[aria-invalid=true] { border-color: var(--bad); }
+#name-error { font-size: 12px; color: var(--bad); }
+#name-error:empty { display: none; }
+#options summary { padding: 4px 0; font-size: 13px; font-weight: 500; color: var(--text); cursor: pointer; }
+#options summary::-webkit-details-marker { display: none; }
+#options summary::before { content: ''; width: 7px; height: 7px; margin: 0 2px 0 3px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+#options[open] summary::before { transform: translateY(-2px) rotate(45deg); }
+#options summary .need { margin-left: auto; }
+#options[open] summary { margin-bottom: 8px; }
+#options label + label { margin-top: 12px; }
 #add .row { display: flex; gap: 8px; }
 #add .row input { flex: 1; min-width: 0; }
 #add .find { flex: none; height: 40px; font-size: 13px; }
@@ -293,20 +307,27 @@ footer svg.i { width: 16px; height: 16px; }
   <ul id="followed"></ul>
   <form id="add" novalidate>
     <h3>Add a tool</h3>
-    <label>Name<input name="name" required maxlength="40" placeholder="Node.js" autocomplete="off"></label>
     <div class="field">
-      <label for="repo">GitHub repository, for its releases</label>
+      <label class="name" for="name">Name <span class="need must" aria-hidden="true">Required</span></label>
+      <input id="name" name="name" required maxlength="40" placeholder="Node.js" autocomplete="off" aria-describedby="name-error">
+      <span id="name-error" role="alert"></span>
+    </div>
+    <p class="hint">The name is enough: the page then follows the articles of the press about it. With its repository, its feed or both, it follows its own news.</p>
+    <div class="field">
+      <label class="name" for="repo">GitHub repository, for its releases <span class="need">Optional</span></label>
       <div class="row"><input id="repo" name="repo" placeholder="nodejs/node" autocomplete="off" spellcheck="false"><button class="button find" type="button" data-find="repo"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg>Find on GitHub</button></div>
       <ul class="suggest" id="repo-found" aria-live="polite"></ul>
     </div>
     <div class="field">
-      <label for="feed">Address of its feed, for its articles</label>
+      <label class="name" for="feed">Address of its feed, for its articles <span class="need">Optional</span></label>
       <div class="row"><input id="feed" name="feed" type="url" placeholder="https://nodejs.org/en/feed/blog.xml" autocomplete="off" spellcheck="false"><button class="button find" type="button" data-find="feed"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg>Find on Feedly</button></div>
       <ul class="suggest" id="feed-found" aria-live="polite"></ul>
     </div>
-    <p class="hint">Give the repository, the feed, or both. With neither, the page follows the articles of the press about it.</p>
-    <label>Its agents and assistants, only if you want to give them yourself (separated by commas)<input name="agents" placeholder="Claude Code, Cowork" autocomplete="off" spellcheck="false"></label>
-    <label>Its company, only if it has another name<input name="company" maxlength="60" placeholder="Microsoft" autocomplete="off" spellcheck="false"></label>
+    <details id="options">
+      <summary>More options <span class="need">Optional</span></summary>
+      <label>Its agents and assistants, separated by commas: the page finds most of them by itself<input name="agents" placeholder="Claude Code, Cowork" autocomplete="off" spellcheck="false"></label>
+      <label>Its company, only if it has another name<input name="company" maxlength="60" placeholder="Microsoft" autocomplete="off" spellcheck="false"></label>
+    </details>
     <button class="button primary" type="submit"><svg class="i" aria-hidden="true"><use href="#i-add"/></svg>Add the tool</button>
   </form>
   <output id="work"></output>
@@ -699,17 +720,22 @@ const FINDERS = {
     }));
   },
 };
+// The name is the only field that must be filled: without it, its field says so and nothing is sent
+function nameGiven() {
+  const name = $('name').value.trim();
+  $('name').setAttribute('aria-invalid', String(!name));
+  $('name-error').textContent = name ? '' : 'Give the name of the tool first.';
+  if (!name) $('name').focus();
+  return name;
+}
+$('name').oninput = () => { if ($('name').value.trim()) nameGiven(); };
 for (const button of document.querySelectorAll('[data-find]')) {
   const field = button.dataset.find;
   const list = $(`${field}-found`);
   const say = (text, bad) => list.replaceChildren(el('li', { className: bad ? 'none bad' : 'none', textContent: text }));
   button.onclick = async () => {
-    const name = $('add').elements.name.value.trim();
-    if (!name) {
-      say('Type the name of the tool first, then click again.', true);
-      $('add').elements.name.focus();
-      return;
-    }
+    const name = nameGiven();
+    if (!name) return;
     say(`Searching for ${name}\u2026`);
     try {
       const found = await FINDERS[field](name);
@@ -733,6 +759,7 @@ $('manage').onclick = () => { fillManager(); working(''); $('manager').showModal
 $('close').onclick = () => $('manager').close();
 $('add').onsubmit = (event) => {
   event.preventDefault();
+  if (!nameGiven()) return;
   const form = Object.fromEntries(new FormData($('add')));
   const done = (a) => {
     const missed = a.failed.length ? ` ${a.failed.join(' and ')} could not be read.` : '';
