@@ -76,7 +76,8 @@ dialog { width: min(480px, calc(100vw - 32px)); padding: 22px 24px 24px; border:
 dialog::backdrop { background: rgb(10 13 20 / 70%); }
 .dialog-head { display: flex; align-items: center; }
 .dialog-head h2 { font-size: 20px; font-weight: 600; }
-#followed { list-style: none; margin: 14px 0 0; padding: 0; }
+/* A long list scrolls by itself: the form to add a tool stays in view under it (three tools and a half at least) */
+#followed { list-style: none; margin: 14px 0 0; padding: 0 10px 0 0; max-height: max(205px, calc(100vh - 780px)); overflow-y: auto; }
 #followed li { display: grid; grid-template-columns: 28px 1fr auto; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--card); }
 #followed img { width: 26px; height: 26px; }
 #followed small { display: block; color: var(--muted); font-size: 12px; }
