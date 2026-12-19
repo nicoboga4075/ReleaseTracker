@@ -70,6 +70,7 @@ The news of the companies is chosen by its titles: open it to check.
 The gear next to **Tools** opens the list of all your tools. When this list is too long for the window, the page only counts the last ones (**… 4 more tools**), so that the kinds of news stay in view.
 
 - **Add a tool**: only its name is required. Its GitHub repository and the address of its feed are optional. **Find on GitHub** and **Find on Feedly** look for them from the name: click an answer to fill the field. The arrow beside an answer or a filled field opens its page on GitHub or Feedly, to check it first. With neither, the page follows the articles of the press about it, found by Google News (ASML, which has no feed).
+- When the company of a new tool is already followed (Google, with Gemini), the page asks first. Added anyway, the tools share one card on the Companies page.
 - **Edit** changes the name of a tool, its repository, its feed, its agents or its company. Its other sources stay the same. When a new address cannot be read, the tool stays as it was.
 - **Remove** stops following a tool, and it goes to the end of the list: **Add back** follows it again, as it was. **Forget** takes away for good a tool that you had added.
 - **Update now** reads every tool again at once.

@@ -140,6 +140,30 @@ function checkCompany(company) {
   return company.trim();
 }
 
+// The names of a company: Alphabet (Google) is also Alphabet, and Google
+function companyNames({ name, news = [] }) {
+  const inside = /\(([^)]+)\)/.exec(name)?.[1];
+  return [name, name.replace(/\([^)]*\)/, ''), inside, ...news].map((n) => n?.trim()).filter(Boolean);
+}
+// The company of a new tool when other tools already have it, with a sentence for the user; null when none has.
+// Google, Google Cloud, and any tool whose company is given as Google: all have the one of Gemini.
+// found gives the companies that the last build found for the tools without a given one (Nvidia), by id
+export function sameCompany(tools, tool, found = {}) {
+  const isNamed = (alias) => compact(alias) === compact(tool.company?.name ?? tool.name) || `${slug(tool.name)}-`.startsWith(`${slug(alias)}-`);
+  const companyFor = (t) => t.company ?? (found[t.id] ? { name: found[t.id] } : null);
+  const others = tools.filter((t) => t.id !== tool.id && companyFor(t));
+  const owner = others.find((t) => companyNames(companyFor(t)).some(isNamed));
+  if (!owner) return null;
+  const company = companyFor(owner);
+  const alias = companyNames(company).findLast(isNamed);
+  const isItself = (t) => compact(t.name) === compact(alias);
+  const its = others.filter((t) => companyFor(t).name === company.name);
+  const names = its.filter((t) => !isItself(t)).map((t) => t.name);
+  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
+  const parts = [its.some(isItself) && 'one of your tools', list && `the company of ${list}`].filter(Boolean);
+  return { company, text: `${alias} is already ${parts.join(', and ')}.` };
+}
+
 // What the page can change in a tool: its name, its repository, its feed, the agents and the company given by hand.
 // Its other sources (the reader of the Claude changelog, the articles of a site about several tools) stay as they are
 const isPlain = { github: (s) => s.type === 'github', feed: (s) => s.type === 'feedly' && !s.match && !s.kind && !s.upcoming };

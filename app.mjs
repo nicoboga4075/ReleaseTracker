@@ -8,7 +8,7 @@ import { createServer } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { priceOf } from './company-lib.mjs';
-import { asideTools, editTool, fieldsOf, forgetTool, makeTool, readTools, removedTools, removeTool, restoreTool, saveTools } from './tools-lib.mjs';
+import { asideTools, editTool, fieldsOf, forgetTool, makeTool, readTools, removedTools, removeTool, restoreTool, sameCompany, saveTools } from './tools-lib.mjs';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 const DIST = join(ROOT, 'dist');
@@ -98,11 +98,19 @@ async function addIcon(tool) {
 
 async function addTool(req, res, tools) {
   let tool;
+  let anyway;
   try {
-    tool = makeTool(tools, await readBody(req));
+    const body = await readBody(req);
+    anyway = body.anyway === true;
+    tool = makeTool(tools, body);
   } catch (error) {
     return send(res, 400, { error: error.message });
   }
+  // Its company is already followed: the page asks first, then the tools share one card of company
+  const lastBuild = await readFile(join(DIST, 'data.json'), 'utf8').then(JSON.parse).catch(() => ({ tools: [] }));
+  const same = sameCompany(tools, tool, Object.fromEntries(lastBuild.tools.map((t) => [t.id, t.company?.name])));
+  if (same && !anyway) return send(res, 409, { error: same.text, ask: true });
+  if (same) tool.company = same.company;
   await addIcon(tool);
   const aside = await asideTools();
   await saveTools([...tools, tool]);

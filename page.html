@@ -138,6 +138,8 @@ dialog::backdrop { background: rgb(10 13 20 / 70%); }
 #work { display: block; margin-top: 14px; font-size: 13px; min-height: 20px; }
 #work.bad { color: var(--bad); }
 #work.good { color: var(--good); }
+#work.ask { color: var(--warn); }
+#work .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 dialog[aria-busy=true] button, dialog[aria-busy=true] input { pointer-events: none; opacity: .5; }
 
 main { min-width: 0; padding: 16px 24px 40px 28px; }
@@ -722,7 +724,7 @@ function clearFilters() {
 async function ask(method, path, body) {
   const res = await fetch(path, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
   const answer = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(answer.error ?? 'The app did not answer: double-click Release Tracker on the Desktop to start it again.');
+  if (!res.ok) throw Object.assign(new Error(answer.error ?? 'The app did not answer: double-click Release Tracker on the Desktop to start it again.'), { ask: answer.ask });
   return answer;
 }
 function working(text, kind = '') {
@@ -731,7 +733,8 @@ function working(text, kind = '') {
   $('manager').setAttribute('aria-busy', String(kind === 'busy'));
 }
 let changing = false;
-async function change(text, request, done) {
+// again: what to do when the app asks first, and the answer is yes
+async function change(text, request, done, again) {
   changing = true;
   working(text, 'busy');
   try {
@@ -739,9 +742,18 @@ async function change(text, request, done) {
     working(done(answer), 'good');
     setTimeout(() => location.reload(), 900);
   } catch (error) {
-    working(error.message, 'bad');
     changing = false;
+    working(error.message, error.ask ? 'ask' : 'bad');
+    if (error.ask) askFirst(again);
   }
+}
+// Two buttons under the question of the app
+function askFirst(again) {
+  const add = el('button', { type: 'button', className: 'button', onclick: again }, icon('add'), 'Add it anyway');
+  const cancel = el('button', { type: 'button', className: 'button', onclick: () => { working(''); $('name').focus(); } }, icon('dismiss'), 'Cancel');
+  $('work').append(' Its news can be the same.', el('div', { className: 'actions' }, add, cancel));
+  cancel.focus();
+  $('work').scrollIntoView({ block: 'nearest' });
 }
 // The form adds a tool, or changes the one of the list whose Edit was clicked
 let editing = null;
@@ -947,7 +959,8 @@ $('add').onsubmit = (event) => {
     const missed = missedOf(a);
     return `${a.name} added with ${a.found} pieces of news.${missed}`;
   };
-  change(reading, () => ask('POST', '/api/tools', { name: form.name, repos: [form.repo], feeds: [form.feed], agents, company: form.company }), done);
+  const add = (anyway) => change(reading, () => ask('POST', '/api/tools', { name: form.name, repos: [form.repo], feeds: [form.feed], agents, company: form.company, anyway }), done, () => add(true));
+  add(false);
 };
 // The buttons that change the tools show only when the app answers
 // The page listens to the app: it reloads itself when the page was built again (a tool added

@@ -2,7 +2,7 @@
 // node tools.mjs help (the app, node app.mjs, does the same from the page)
 import { copyFile } from 'node:fs/promises';
 import { extname } from 'node:path';
-import { findTool, forgetTool, makeTool, readTools, removedTools, removeTool, restoreTool, saveTools } from './tools-lib.mjs';
+import { findTool, forgetTool, makeTool, readTools, removedTools, removeTool, restoreTool, sameCompany, saveTools } from './tools-lib.mjs';
 
 const HELP = `Release Tracker: the tools it follows
 
@@ -63,6 +63,11 @@ if (command === 'list') {
     if (extname(logo).toLowerCase() !== '.png') fail(`${logo} is not a PNG picture.`);
     tool.logo = `${tool.id}.png`;
     await copyFile(logo, new URL(`./assets/logos/${tool.logo}`, import.meta.url)).catch(() => fail(`${logo} could not be read.`));
+  }
+  const same = sameCompany(tools, tool);
+  if (same) {
+    tool.company = same.company;
+    console.log(`${same.text} They share its card on the Companies page.`);
   }
   tools.push(tool);
   await saveTools(tools);
