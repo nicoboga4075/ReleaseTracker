@@ -32,6 +32,7 @@ The release notes and articles, day by day.
 - **New**, with a flash, marks the news of today and yesterday.
 - Filter by tool, kind of news and period, or search.
 - **Coming soon** keeps the articles of TestingCatalog and NewsIA about what a company prepares or tests.
+- **Share**, at the end of each piece of news, copies its link or sends it by email, on LinkedIn or with another app.
 - Each article names its site, and the footer credits Feedly, TestingCatalog and NewsIA.
 
 ### Models, agents and versions
