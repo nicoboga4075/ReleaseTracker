@@ -2,7 +2,7 @@
 // node tools.mjs help (the app, node app.mjs, does the same from the page)
 import { copyFile } from 'node:fs/promises';
 import { extname } from 'node:path';
-import { findTool, makeTool, readTools, removedTools, saveTools } from './tools-lib.mjs';
+import { findTool, forgetTool, makeTool, readTools, removedTools, removeTool, restoreTool, saveTools } from './tools-lib.mjs';
 
 const HELP = `Release Tracker: the tools it follows
 
@@ -10,8 +10,10 @@ const HELP = `Release Tracker: the tools it follows
   node tools.mjs add "<name>" [--feed <address>]... [--github <owner/repo>]... [--agent <name>]... [--company <name>] [--color <#hex>] [--logo <picture.png>]
   node tools.mjs remove "<name or id>"
   node tools.mjs restore "<name or id>"
+  node tools.mjs forget "<name or id>"
 
-  restore    follows again a tool of tools.json that was removed, with its own sources
+  restore    follows again a tool that was removed, as it was
+  forget     forgets for good a removed tool that you had added
   --feed     a feed (RSS or Atom) of the tool, read through Feedly: its articles, with their pictures
   --github   a GitHub repository: its releases
   --agent    an agent or assistant of the tool, shown with its last piece of news
@@ -69,15 +71,21 @@ if (command === 'list') {
   if (!name) fail('Give the name of the tool to remove.');
   const index = findTool(tools, name);
   if (index < 0) fail(`${name} is not followed. The tools: ${tools.map((t) => t.id).join(', ')}.`);
-  const [removed] = tools.splice(index, 1);
-  await saveTools(tools);
+  const removed = tools[index];
+  await removeTool(tools, removed);
   console.log(`${removed.name} removed. Run node build.mjs to update the page.`);
 } else if (command === 'restore') {
   const removed = await removedTools();
   const tool = removed[findTool(removed, name ?? '')];
-  if (!tool) fail(removed.length ? `Give a removed tool: ${removed.map((t) => t.id).join(', ')}.` : 'No tool of tools.json is removed.');
-  await saveTools([...tools, tool]);
+  if (!tool) fail(removed.length ? `Give a removed tool: ${removed.map((t) => t.id).join(', ')}.` : 'No tool is removed.');
+  await restoreTool(tools, tool).catch((error) => fail(error.message));
   console.log(`${tool.name} restored. Run node build.mjs to see it on the page.`);
+} else if (command === 'forget') {
+  const removed = await removedTools();
+  const tool = removed[findTool(removed, name ?? '')];
+  if (!tool) fail('Give a removed tool: node tools.mjs list shows them.');
+  if (!await forgetTool(tool.id)) fail(`${tool.name} is a tool of tools.json: it can always be restored.`);
+  console.log(`${tool.name} forgotten.`);
 } else {
   console.log(HELP);
   if (command && command !== 'help') process.exitCode = 1;

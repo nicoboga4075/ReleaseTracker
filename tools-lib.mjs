@@ -1,5 +1,6 @@
 // The list of tools, shared by build.mjs, tools.mjs (command line) and app.mjs (the page): tools.json gives the tools of
-// the repository, tools.local.json (not in git) the tools added and removed on this computer.
+// the repository, tools.local.json (not in git) the tools added and removed on this computer, and those set aside:
+// added here, then removed, kept with their settings until they are added back or forgotten.
 import { readFile, writeFile } from 'node:fs/promises';
 
 const SHARED = new URL('./tools.json', import.meta.url);
@@ -12,9 +13,9 @@ const readShared = async () => JSON.parse(await readFile(SHARED, 'utf8'));
 // What this computer adds and removes; nothing when tools.local.json does not exist
 async function readLocal() {
   try {
-    return { added: [], removed: [], ...JSON.parse(await readFile(LOCAL, 'utf8')) };
+    return { added: [], removed: [], aside: [], ...JSON.parse(await readFile(LOCAL, 'utf8')) };
   } catch (error) {
-    if (error.code === 'ENOENT') return { added: [], removed: [] };
+    if (error.code === 'ENOENT') return { added: [], removed: [], aside: [] };
     throw new Error(`tools.local.json could not be read: ${error.message}`);
   }
 }
@@ -22,27 +23,55 @@ async function readLocal() {
 // The union of the two files: the tools of tools.json without those removed here, then the tools added here.
 // A tool added here with the id of a tool of tools.json takes its place
 function union(shared, { added, removed }) {
-  const hidden = new Set([...removed.map((word) => shared[findTool(shared, word)]?.id), ...added.map((t) => t.id)]);
-  return [...shared.filter((t) => !hidden.has(t.id)), ...added];
+  const hidden = new Set(removed.map((word) => shared[findTool(shared, word)]?.id));
+  const isShared = (tool) => shared.some((t) => t.id === tool.id);
+  const kept = shared.map((t) => added.find((a) => a.id === t.id) ?? (hidden.has(t.id) ? null : t)).filter(Boolean);
+  return [...kept, ...added.filter((t) => !isShared(t))];
 }
 export const readTools = async () => union(await readShared(), await readLocal());
 
-// The tools of tools.json that are not followed on this computer: they can be restored
+// The tools added here, then removed
+export const asideTools = async () => (await readLocal()).aside;
+// The tools that are not followed on this computer and can be restored: those of tools.json, then those set aside
 export async function removedTools() {
   const tools = await readTools();
-  return (await readShared()).filter((t) => !tools.some((o) => o.id === t.id));
+  return [...(await readShared()).filter((t) => !tools.some((o) => o.id === t.id)), ...await asideTools()];
 }
 
-// Writes what differs from tools.json in tools.local.json: tools.json never changes
-export async function saveTools(tools) {
+// Writes what differs from tools.json in tools.local.json: tools.json never changes.
+// A tool set aside that is followed again leaves the tools set aside
+export async function saveTools(tools, asideNow) {
   const shared = await readShared();
+  const aside = (asideNow ?? await asideTools()).filter((t) => !tools.some((o) => o.id === t.id));
   const same = new Set(shared.map((t) => JSON.stringify(t)));
   const added = tools.filter((t) => !same.has(JSON.stringify(t)));
   const removed = shared.map((t) => t.id).filter((id) => !tools.some((t) => t.id === id));
-  await writeFile(LOCAL, `${JSON.stringify({ added, removed }, null, 2)}\n`);
+  await writeFile(LOCAL, `${JSON.stringify({ added, removed, ...(aside.length && { aside }) }, null, 2)}\n`);
 }
 
 export const findTool = (tools, word) => tools.findIndex((t) => t.id === slug(word) || t.name.toLowerCase() === word.trim().toLowerCase());
+
+// Stops following a tool. One of tools.json can always be restored from there; one added here is set aside
+export async function removeTool(tools, tool) {
+  const isShared = (await readShared()).some((t) => t.id === tool.id);
+  const aside = await asideTools();
+  await saveTools(tools.filter((t) => t !== tool), isShared ? aside : [...aside.filter((t) => t.id !== tool.id), tool]);
+}
+// Follows again a tool that was removed, as it was; throws a sentence for the user when another tool took its name or its addresses
+export async function restoreTool(tools, tool) {
+  if ((await asideTools()).some((t) => t.id === tool.id)) {
+    checkName(tools, tool.name);
+    checkSources(tools, tool.sources.filter((s) => s.type !== 'press'));
+  }
+  await saveTools([...tools, tool]);
+}
+// Forgets a tool set aside, for good; false when there is none with this id
+export async function forgetTool(id) {
+  const aside = await asideTools();
+  if (!aside.some((t) => t.id === id)) return false;
+  await saveTools(await readTools(), aside.filter((t) => t.id !== id));
+  return true;
+}
 
 // A name without case, accents, spaces or signs: Node.js, NodeJS and node js are the same tool
 const compact = (name) => slug(name).replaceAll('-', '');
@@ -54,11 +83,18 @@ function sameAddress(source) {
   return `feed ${url.host.toLowerCase().replace(/^www\./, '')}${url.pathname.replace(/\/$/, '')}${url.search}`;
 }
 
-// The tool that already has this name, or one of these sources; throws a sentence for the user
-function checkTwice(tools, tool) {
-  const named = tools.find((t) => compact(t.name) === compact(tool.name) || compact(t.id) === compact(tool.name));
-  if (named) throw new Error(`${named.name} is already followed: remove it first to add it again.`);
-  for (const source of tool.sources) {
+// The name of a tool, that no other tool has; throws a sentence for the user
+function checkName(tools, given) {
+  const name = given.trim();
+  if (!slug(name)) throw new Error('Give the name of the tool, with at least one letter or digit.');
+  if (name.length > 40) throw new Error('Give a shorter name: 40 characters at most.');
+  const named = tools.find((t) => compact(t.name) === compact(name) || compact(t.id) === compact(name));
+  if (named) throw new Error(`${named.name} is already followed: edit it, or remove it first to add it again.`);
+  return name;
+}
+// No tool has one of these sources yet; throws a sentence for the user
+function checkSources(tools, sources) {
+  for (const source of sources) {
     const address = sameAddress(source);
     const users = tools.filter((t) => t.sources.some((s) => sameAddress(s) === address)).map((t) => t.name);
     const what = source.type === 'github' ? source.repo : source.feed;
@@ -80,36 +116,90 @@ function feedSource(feed) {
 }
 
 // The source of the releases of a GitHub repository (owner/repo or its address)
-function githubSource(repo) {
+function githubSource(given) {
+  const repo = given.replace(/^https:\/\/github\.com\//, '').replace(/\/$/, '');
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error(`${repo} is not a GitHub repository: write owner/repo, as nodejs/node.`);
   return { type: 'github', name: `the GitHub releases of ${repo}`, url: `https://github.com/${repo}/releases`, repo };
 }
 
+// The articles of the press about a tool without a repository or a feed (ASML has neither)
+function pressSource(name) {
+  const words = encodeURIComponent(`"${name}"`);
+  return { type: 'press', name: 'Google News (articles of the press)', url: `https://news.google.com/search?q=${words}`, query: name };
+}
+// The picture of the GitHub account (nodejs for nodejs/node) is most often the logo of the tool
+const accountLogo = (repo) => `https://github.com/${repo.split('/')[0]}.png?size=64`;
+// The names of the agents and assistants, each one once
+function checkAgents(agents) {
+  const named = [...new Set(agents.map((a) => a.trim()).filter(Boolean))];
+  if (named.length > 12 || named.some((a) => a.length > 40)) throw new Error('Give at most 12 agents or assistants, of 40 characters at most.');
+  return named;
+}
+function checkCompany(company) {
+  if (company.trim().length > 60) throw new Error('Give a shorter name of company: 60 characters at most.');
+  return company.trim();
+}
+
+// What the page can change in a tool: its name, its repository, its feed, the agents and the company given by hand.
+// Its other sources (the reader of the Claude changelog, the articles of a site about several tools) stay as they are
+const isPlain = { github: (s) => s.type === 'github', feed: (s) => s.type === 'feedly' && !s.match && !s.kind && !s.upcoming };
+export function fieldsOf({ id, name, sources, agents = [], company }) {
+  const repo = sources.find(isPlain.github);
+  const feed = sources.find(isPlain.feed);
+  const others = sources.filter((s) => s !== repo && s !== feed && s.type !== 'press').length;
+  return { id, name, repo: repo?.repo ?? '', feed: feed?.feed ?? '', agents, company: company?.name ?? '', others };
+}
+// Puts the new source in the place of the old one; the same one stays as it is, none takes it away
+function swap(sources, old, source) {
+  if (old && source && sameAddress(old) === sameAddress(source)) return sources;
+  if (!old) return source ? [...sources, source] : sources;
+  return sources.flatMap((s) => (s === old ? [source].filter(Boolean) : [s]));
+}
+function setOrDelete(tool, field, value) {
+  if (value) tool[field] = value;
+  else delete tool[field];
+}
+// The tool with its new fields; it keeps its id, its color and its place. Throws an Error with a sentence for the user
+export function editTool(tools, id, { name = '', repo = '', feed = '', agents = [], company = '' }) {
+  const old = tools.find((t) => t.id === id);
+  const others = tools.filter((t) => t !== old);
+  const tool = { ...old, name: checkName(others, name) };
+  const before = old.sources.filter((s) => s.type !== 'press');
+  const withRepo = swap(before, before.find(isPlain.github), repo.trim() ? githubSource(repo.trim()) : null);
+  const sources = swap(withRepo, before.find(isPlain.feed), feed.trim() ? feedSource(feed.trim()) : null);
+  const added = sources.filter((s) => !before.includes(s));
+  checkSources([...others, { name: old.name, sources: before }], added);
+  tool.sources = sources.length ? sources : [pressSource(tool.name)];
+  // Its picture follows its repository or its feed, unless it has its own
+  if (added.length || sources.length < before.length) {
+    const account = sources.find(isPlain.github)?.repo;
+    setOrDelete(tool, 'logoUrl', account && accountLogo(account));
+  }
+  const named = checkAgents(agents);
+  setOrDelete(tool, 'agents', named.length ? named : null);
+  const maker = checkCompany(company);
+  // The same company keeps its Wikidata number and its share
+  if (maker !== (old.company?.name ?? '')) setOrDelete(tool, 'company', maker ? { name: maker } : null);
+  return tool;
+}
+
 // A new tool from a name, feeds, GitHub repositories, the names of its agents and assistants, its company, and a color; throws an Error with a sentence for the user
-export function makeTool(tools, { name = '', feeds = [], repos = [], agents = [], company = '', color }) {
-  name = name.trim();
-  if (!slug(name)) throw new Error('Give the name of the tool, with at least one letter or digit.');
-  if (name.length > 40) throw new Error('Give a shorter name: 40 characters at most.');
+export function makeTool(tools, { name: given = '', feeds = [], repos = [], agents = [], company = '', color }) {
+  const name = checkName(tools, given);
   const id = /^[a-z]/.test(slug(name)) ? slug(name) : `t-${slug(name)}`;
   const tool = { id, name, color: COLORS[tools.length % COLORS.length], sources: [] };
   for (const feed of feeds.map((f) => f.trim()).filter(Boolean)) tool.sources.push(feedSource(feed));
-  for (const repo of repos.map((r) => r.trim().replace(/^https:\/\/github\.com\//, '').replace(/\/$/, '')).filter(Boolean)) tool.sources.push(githubSource(repo));
+  for (const repo of repos.map((r) => r.trim()).filter(Boolean)) tool.sources.push(githubSource(repo));
   // The same feed or repository given twice counts once
   tool.sources = tool.sources.filter((s, i) => tool.sources.findIndex((o) => sameAddress(o) === sameAddress(s)) === i);
-  checkTwice(tools, tool);
-  // Without a repository or a feed (ASML has neither), the articles of the press about it
-  if (!tool.sources.length) {
-    const words = encodeURIComponent(`"${name}"`);
-    tool.sources.push({ type: 'press', name: 'Google News (articles of the press)', url: `https://news.google.com/search?q=${words}`, query: name });
-  }
-  const named = [...new Set(agents.map((a) => a.trim()).filter(Boolean))];
-  if (named.length > 12 || named.some((a) => a.length > 40)) throw new Error('Give at most 12 agents or assistants, of 40 characters at most.');
+  checkSources(tools, tool.sources);
+  if (!tool.sources.length) tool.sources.push(pressSource(name));
+  const named = checkAgents(agents);
   if (named.length) tool.agents = named;
-  if (company.trim().length > 60) throw new Error('Give a shorter name of company: 60 characters at most.');
-  if (company.trim()) tool.company = { name: company.trim() };
-  // The picture of the GitHub account (nodejs for nodejs/node) is most often the logo of the tool
+  const maker = checkCompany(company);
+  if (maker) tool.company = { name: maker };
   const repo = tool.sources.find((s) => s.type === 'github')?.repo;
-  if (repo) tool.logoUrl = `https://github.com/${repo.split('/')[0]}.png?size=64`;
+  if (repo) tool.logoUrl = accountLogo(repo);
   if (color) {
     if (!/^#[\da-f]{6}$/i.test(color)) throw new Error(`${color} is not a color: write it as #RRGGBB.`);
     tool.color = color;

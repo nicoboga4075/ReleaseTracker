@@ -68,7 +68,8 @@ The news of the companies is chosen by its titles: open it to check.
 The gear next to **Tools** opens the list of all your tools. When this list is too long for the window, the page only counts the last ones (**… 4 more tools**), so that the kinds of news stay in view.
 
 - **Add a tool**: only its name is required. Its GitHub repository and the address of its feed are optional. **Find on GitHub** and **Find on Feedly** look for them from the name: click an answer to fill the field. With neither, the page follows the articles of the press about it, found by Google News (ASML, which has no feed).
-- **Remove** stops following a tool, and **Add back** follows again a tool of `tools.json`.
+- **Edit** changes the name of a tool, its repository, its feed, its agents or its company. Its other sources stay the same. When a new address cannot be read, the tool stays as it was.
+- **Remove** stops following a tool, and it goes to the end of the list: **Add back** follows it again, as it was. **Forget** takes away for good a tool that you had added.
 - **Update now** reads every tool again at once.
 - **Stop the app** stops the app and closes its port.
 
@@ -86,6 +87,7 @@ node tools.mjs list
 node tools.mjs add "Node.js" --github nodejs/node --feed https://nodejs.org/en/feed/blog.xml
 node tools.mjs remove "Node.js"
 node tools.mjs restore claude
+node tools.mjs forget "Node.js"
 node tools.mjs help
 ```
 
@@ -108,7 +110,7 @@ The tools followed are the union of two files:
 { "added": [], "removed": ["claude"] }
 ```
 
-Any tool of `tools.json` can be removed, Claude for example. It stays in the list of the gear, where **Add back** follows it again with its own sources (`node tools.mjs restore claude` does the same).
+Any tool can be removed, and stays in the list of the gear, where **Add back** follows it again (`node tools.mjs restore claude` does the same). One of `tools.json` comes back with its own sources, even if you had edited it. One that you had added waits in `"aside"`, with its settings, until you add it back or forget it.
 
 The tools with their own reader (the Claude changelog, the ChatGPT and Gemini release notes, the .NET and Python releases) are set in `tools.json` by hand.
 

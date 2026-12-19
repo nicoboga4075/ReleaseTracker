@@ -78,13 +78,18 @@ dialog::backdrop { background: rgb(10 13 20 / 70%); }
 .dialog-head h2 { font-size: 20px; font-weight: 600; }
 /* A long list scrolls by itself: the form to add a tool stays in view under it (three tools and a half at least) */
 #followed { list-style: none; margin: 14px 0 0; padding: 0 10px 0 0; max-height: max(205px, calc(100vh - 780px)); overflow-y: auto; }
-#followed li { display: grid; grid-template-columns: 28px 1fr auto; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--card); }
+#followed li { display: grid; grid-template-columns: 28px 1fr auto auto; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--card); }
 #followed img { width: 26px; height: 26px; }
 #followed small { display: block; color: var(--muted); font-size: 12px; }
 #followed .removed img, #followed .removed .initial, #followed .removed strong { opacity: .5; }
 .remove { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; border: 0; border-radius: 4px; background: none; color: var(--muted); }
-.remove:hover, .remove.sure { background: var(--card); color: var(--bad); }
-.restore:hover { color: var(--text); }
+.remove:hover { background: var(--card); color: var(--bad); }
+.remove.yes { color: var(--good); }
+.remove.no { color: #FF6B6B; }
+.remove.yes:hover, .remove.no:hover { background: var(--button); }
+.restore.alone { grid-column: 3 / -1; }
+.restore:hover, .edit:hover { color: var(--text); }
+#followed .edited { background: var(--card); border-radius: 4px; }
 .removed .initial { background: var(--card); color: var(--text); }
 #add { display: grid; gap: 12px; margin-top: 22px; }
 #add h3 { font-size: 16px; font-weight: 600; }
@@ -118,9 +123,10 @@ dialog::backdrop { background: rgb(10 13 20 / 70%); }
 .suggest small { grid-column: 1 / -1; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .suggest .none { padding: 4px 2px; font-size: 12px; }
 .suggest .none.bad { color: var(--bad); }
-@media (max-width: 560px) { dialog { padding: 18px 16px 20px; } #add .row { flex-wrap: wrap; } #add .row input { flex-basis: 100%; } #add .find { width: 100%; justify-content: center; } }
+@media (max-width: 560px) { dialog { padding: 18px 16px 20px; } .edit span { display: none; } #followed li { gap: 8px; } #add .row { flex-wrap: wrap; } #add .row input { flex-basis: 100%; } #add .find { width: 100%; justify-content: center; } }
 #add .hint { font-size: 12px; color: var(--muted); }
-#add .primary { justify-self: start; background: var(--pop); color: var(--deep); }
+#add .actions { display: flex; gap: 8px; }
+#add .primary { background: var(--pop); color: var(--deep); }
 #add .primary:hover { background: var(--muted); }
 #update, #stop { margin: 14px 8px 0 0; }
 #work { display: block; margin-top: 14px; font-size: 13px; min-height: 20px; }
@@ -318,13 +324,13 @@ footer svg.i { width: 16px; height: 16px; }
   <div class="dialog-head"><h2 id="manager-title">Your tools</h2><button class="icon-button" type="button" id="close" title="Close" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-dismiss"/></svg></button></div>
   <ul id="followed"></ul>
   <form id="add" novalidate>
-    <h3>Add a tool</h3>
+    <h3 id="form-title">Add a tool</h3>
     <div class="field">
       <label class="name" for="name">Name <span class="need must" aria-hidden="true">Required</span></label>
       <input id="name" name="name" required maxlength="40" placeholder="Node.js" autocomplete="off" aria-describedby="name-error">
       <span id="name-error" role="alert"></span>
     </div>
-    <p class="hint">The name is enough: the page then follows the articles of the press about it. With its repository, its feed or both, it follows its own news.</p>
+    <p class="hint" id="form-hint"></p>
     <div class="field">
       <label class="name" for="repo">GitHub repository, for its releases <span class="need">Optional</span></label>
       <div class="row"><input id="repo" name="repo" placeholder="nodejs/node" autocomplete="off" spellcheck="false"><button class="button find" type="button" data-find="repo"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg>Find on GitHub</button></div>
@@ -340,7 +346,10 @@ footer svg.i { width: 16px; height: 16px; }
       <label>Its agents and assistants, separated by commas: the page finds most of them by itself<input name="agents" placeholder="Claude Code, Cowork" autocomplete="off" spellcheck="false"></label>
       <label>Its company, only if it has another name<input name="company" maxlength="60" placeholder="Microsoft" autocomplete="off" spellcheck="false"></label>
     </details>
-    <button class="button primary" type="submit"><svg class="i" aria-hidden="true"><use href="#i-add"/></svg>Add the tool</button>
+    <div class="actions">
+      <button class="button primary" type="submit" id="save"></button>
+      <button class="button" type="button" id="cancel" hidden><svg class="i" aria-hidden="true"><use href="#i-dismiss"/></svg>Cancel</button>
+    </div>
   </form>
   <output id="work"></output>
   <button id="update" class="button" type="button" title="Read every tool again, without waiting for the next hour" hidden><svg class="i" aria-hidden="true"><use href="#i-arrow_reset"/></svg>Update now</button>
@@ -683,31 +692,101 @@ async function change(text, request, done) {
     changing = false;
   }
 }
+// The form adds a tool, or changes the one of the list whose Edit was clicked
+let editing = null;
+function setForm(tool = null) {
+  editing = tool;
+  const form = $('add');
+  form.reset();
+  if (tool) {
+    Object.assign(form.elements.name, { value: tool.name });
+    for (const field of ['repo', 'feed', 'company']) form.elements[field].value = tool[field];
+    form.elements.agents.value = tool.agents.join(', ');
+  }
+  $('options').open = Boolean(tool?.agents.length || tool?.company);
+  $('form-title').textContent = tool ? `Edit ${tool.name}` : 'Add a tool';
+  const kept = tool?.others === 1 ? 'Its other source stays the same.' : `Its ${tool?.others} other sources stay the same.`;
+  if (!tool) $('form-hint').textContent = 'The name is enough: the page then follows the articles of the press about it. With its repository, its feed or both, it follows its own news.';
+  else $('form-hint').textContent = tool.others ? kept : 'Without a repository or a feed, the page follows the articles of the press about it.';
+  $('save').replaceChildren(icon(tool ? 'checkmark' : 'add'), tool ? 'Save the changes' : 'Add the tool');
+  $('cancel').hidden = !tool;
+  $('name').removeAttribute('aria-invalid');
+  $('name-error').textContent = '';
+  for (const list of document.querySelectorAll('#add .suggest')) list.replaceChildren();
+  for (const row of $('followed').children) row.classList.toggle('edited', row.dataset.tool === tool?.id);
+}
+async function startEdit(id) {
+  working('');
+  try {
+    const tool = (await ask('GET', '/api/tools')).tools.find((t) => t.id === id);
+    if (!tool) throw new Error('This tool is no longer followed.');
+    setForm(tool);
+    $('form-title').scrollIntoView({ block: 'nearest' });
+    $('name').focus();
+  } catch (error) {
+    working(error.message, 'bad');
+  }
+}
+// The row of a tool in the list, with its two buttons. The second one asks first: Yes and No take their place
+function toolRow(t, text, first, last, question, act) {
+  const yes = el('button', { type: 'button', className: 'remove yes' }, icon('checkmark'), 'Yes');
+  const no = el('button', { type: 'button', className: 'remove no' }, icon('dismiss'), 'No');
+  yes.setAttribute('aria-label', `Yes: ${question} ${t.name}`);
+  no.setAttribute('aria-label', `No, keep ${t.name}`);
+  const detail = el('small', { textContent: text });
+  last.onclick = () => {
+    detail.textContent = question;
+    first.replaceWith(yes);
+    last.replaceWith(no);
+    no.focus();
+  };
+  no.onclick = () => {
+    detail.textContent = text;
+    yes.replaceWith(first);
+    no.replaceWith(last);
+    last.focus();
+  };
+  yes.onclick = act;
+  const row = el('li', {}, logo(t), el('span', {}, el('strong', { textContent: t.name }), detail), first, last);
+  row.dataset.tool = t.id;
+  return row;
+}
 function fillManager() {
   const rows = tools.map((t) => {
     const count = entries.filter((e) => toolsOf(e).includes(t.id)).length;
+    const edit = el('button', { type: 'button', className: 'remove edit', title: `Edit ${t.name}` }, icon('edit'), el('span', { textContent: 'Edit' }));
+    edit.setAttribute('aria-label', `Edit ${t.name}`);
+    edit.onclick = () => startEdit(t.id);
     const remove = el('button', { type: 'button', className: 'remove' }, icon('delete'), 'Remove');
-    remove.onclick = () => {
-      if (!remove.classList.contains('sure')) {
-        remove.classList.add('sure');
-        remove.lastChild.textContent = 'Click to confirm';
-        return;
-      }
-      change(`Removing ${t.name}…`, () => ask('DELETE', `/api/tools/${t.id}`), (a) => `${a.name} removed.`);
-    };
-    return el('li', {}, logo(t), el('span', {}, el('strong', { textContent: t.name }), el('small', { textContent: `${count} pieces of news in all` })), remove);
+    return toolRow(t, `${count} pieces of news in all`, edit, remove, 'Remove it?', () => change(`Removing ${t.name}…`, () => ask('DELETE', `/api/tools/${t.id}`), (a) => `${a.name} removed.`));
   });
   $('followed').replaceChildren(...rows);
   showRemoved();
 }
-// The tools of tools.json removed on this computer, under the others: one click follows them again
+// The tools removed on this computer, under the others: one click follows them again, as they were.
+// Those added here can also be forgotten; those of tools.json always stay
 async function showRemoved() {
   const { removed = [] } = await ask('GET', '/api/tools').catch(() => ({}));
   $('followed').querySelectorAll('.removed').forEach((row) => row.remove());
   $('followed').append(...removed.map((t) => {
     const restore = el('button', { type: 'button', className: 'remove restore' }, icon('add'), 'Add back');
     restore.onclick = () => change(`Reading the news of ${t.name}: it can take a minute\u2026`, () => ask('POST', `/api/tools/${t.id}/restore`), (a) => `${a.name} is followed again.`);
-    return el('li', { className: 'removed' }, logo(t), el('span', {}, el('strong', { textContent: t.name }), el('small', { textContent: 'Removed' })), restore);
+    const forget = el('button', { type: 'button', className: 'remove', title: 'Forget it for good, with its settings' }, icon('delete'), 'Forget');
+    const row = toolRow(t, 'Removed', restore, forget, 'Forget it for good?', async () => {
+      try {
+        await ask('DELETE', `/api/removed/${t.id}`);
+        working(`${t.name} forgotten.`, 'good');
+        row.remove();
+      } catch (error) {
+        working(error.message, 'bad');
+      }
+    });
+    row.classList.add('removed');
+    if (!t.own) {
+      forget.remove();
+      restore.classList.add('alone');
+    }
+    return row;
   }));
 }
 // The buttons that find the repository and the feed from the name of the tool
@@ -775,17 +854,25 @@ for (const button of document.querySelectorAll('[data-find]')) {
   };
 }
 
-$('manage').onclick = () => { fillManager(); working(''); $('manager').showModal(); };
+$('cancel').onclick = () => { setForm(); working(''); };
+$('manage').onclick = () => { fillManager(); setForm(); working(''); $('manager').showModal(); };
 $('close').onclick = () => $('manager').close();
 $('add').onsubmit = (event) => {
   event.preventDefault();
   if (!nameGiven()) return;
   const form = Object.fromEntries(new FormData($('add')));
+  const missedOf = (a) => (a.failed.length ? ` ${a.failed.join(' and ')} could not be read.` : '');
+  const reading = `Reading the news of ${form.name.trim()}: it can take a minute…`;
+  const agents = form.agents.split(',');
+  if (editing) {
+    change(reading, () => ask('PUT', `/api/tools/${editing.id}`, { ...form, agents }), (a) => `${a.name} changed.${missedOf(a)}`);
+    return;
+  }
   const done = (a) => {
-    const missed = a.failed.length ? ` ${a.failed.join(' and ')} could not be read.` : '';
+    const missed = missedOf(a);
     return `${a.name} added with ${a.found} pieces of news.${missed}`;
   };
-  change(`Reading the news of ${form.name.trim()}: it can take a minute…`, () => ask('POST', '/api/tools', { name: form.name, repos: [form.repo], feeds: [form.feed], agents: form.agents.split(','), company: form.company }), done);
+  change(reading, () => ask('POST', '/api/tools', { name: form.name, repos: [form.repo], feeds: [form.feed], agents, company: form.company }), done);
 };
 // The buttons that change the tools show only when the app answers
 // The page listens to the app: it reloads itself when the page was built again (a tool added

@@ -8,7 +8,7 @@ import { createServer } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { priceOf } from './company-lib.mjs';
-import { findTool, makeTool, readTools, removedTools, saveTools } from './tools-lib.mjs';
+import { asideTools, editTool, fieldsOf, forgetTool, makeTool, readTools, removedTools, removeTool, restoreTool, saveTools } from './tools-lib.mjs';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 const DIST = join(ROOT, 'dist');
@@ -88,6 +88,14 @@ async function feedIcon(feed) {
   return [info.iconUrl, info.visualUrl].find(isAddress);
 }
 
+// Without a repository, the icon that Feedly knows for the feed
+async function addIcon(tool) {
+  const feed = tool.sources.find((s) => s.type === 'feedly')?.feed;
+  if (tool.logo || tool.logoUrl || !feed) return;
+  const icon = await feedIcon(feed);
+  if (icon) tool.logoUrl = icon;
+}
+
 async function addTool(req, res, tools) {
   let tool;
   try {
@@ -95,19 +103,15 @@ async function addTool(req, res, tools) {
   } catch (error) {
     return send(res, 400, { error: error.message });
   }
-  // Without a repository, the icon that Feedly knows for the feed
-  const feed = tool.sources.find((s) => s.type === 'feedly')?.feed;
-  if (!tool.logoUrl && feed) {
-    const icon = await feedIcon(feed);
-    if (icon) tool.logoUrl = icon;
-  }
+  await addIcon(tool);
+  const aside = await asideTools();
   await saveTools([...tools, tool]);
   await build([tool.id]);
   const data = JSON.parse(await readFile(join(DIST, 'data.json'), 'utf8'));
   const found = data.entries.filter((e) => e.tool === tool.id || e.also?.includes(tool.id)).length;
   if (!found) {
-    // Nothing could be read: the tool is not kept
-    await saveTools(tools);
+    // Nothing could be read: the tool is not kept, and the tools set aside are as before
+    await saveTools(tools, aside);
     await build([]);
     return send(res, 422, { error: `Nothing was found for ${tool.name} at these addresses: check them and try again.` });
   }
@@ -115,22 +119,54 @@ async function addTool(req, res, tools) {
   return send(res, 201, { name: tool.name, found, failed });
 }
 
-async function removeTool(res, tools, word) {
-  const index = findTool(tools, word);
+// Changes a tool that is followed; when one of its new sources cannot be read, the tool stays as it was
+async function changeTool(req, res, tools, id) {
+  const index = tools.findIndex((t) => t.id === id);
   if (index < 0) return send(res, 404, { error: 'This tool is no longer followed.' });
-  const [removed] = tools.splice(index, 1);
-  await saveTools(tools);
-  await build([]);
-  return send(res, 200, { name: removed.name });
+  let tool;
+  try {
+    tool = editTool(tools, id, await readBody(req));
+  } catch (error) {
+    return send(res, 400, { error: error.message });
+  }
+  await addIcon(tool);
+  await saveTools(tools.with(index, tool));
+  await build([id]);
+  const data = JSON.parse(await readFile(join(DIST, 'data.json'), 'utf8'));
+  const failed = data.tools.find((t) => t.id === id).failed.map((f) => f.name);
+  const wrong = tool.sources.find((s) => !tools[index].sources.includes(s) && failed.includes(s.name));
+  if (wrong) {
+    await saveTools(tools);
+    await build([id]);
+    return send(res, 422, { error: `${wrong.repo ?? wrong.feed ?? wrong.query} could not be read: ${tools[index].name} stays as it was. Check it and try again.` });
+  }
+  return send(res, 200, { name: tool.name, failed });
 }
 
-// Follows again a tool of tools.json that was removed, with its own sources
-async function restoreTool(res, tools, id) {
+async function stopFollowing(res, tools, id) {
+  const tool = tools.find((t) => t.id === id);
+  if (!tool) return send(res, 404, { error: 'This tool is no longer followed.' });
+  await removeTool(tools, tool);
+  await build([]);
+  return send(res, 200, { name: tool.name });
+}
+
+// Follows again a tool that was removed, as it was
+async function followAgain(res, tools, id) {
   const tool = (await removedTools()).find((t) => t.id === id);
   if (!tool) return send(res, 404, { error: 'This tool is already followed.' });
-  await saveTools([...tools, tool]);
+  try {
+    await restoreTool(tools, tool);
+  } catch (error) {
+    return send(res, 400, { error: error.message });
+  }
   await build([id]);
   return send(res, 200, { name: tool.name });
+}
+
+// Forgets for good a tool added here, then removed
+async function forget(res, id) {
+  return await forgetTool(id) ? send(res, 200, { forgotten: true }) : send(res, 404, { error: 'This tool is already forgotten.' });
 }
 
 // Started without a window (the shortcut of the Desktop), the app stops from the page
@@ -155,9 +191,13 @@ function change(req, res, tools) {
   if (req.method === 'POST' && req.url === '/api/update') return updateNow(res);
   if (req.method === 'POST' && req.url === '/api/stop') return stop(res);
   const match = req.method === 'DELETE' && /^\/api\/tools\/([a-z0-9-]+)$/.exec(req.url);
-  if (match) return removeTool(res, tools, match[1]);
+  if (match) return stopFollowing(res, tools, match[1]);
+  const edited = req.method === 'PUT' && /^\/api\/tools\/([a-z0-9-]+)$/.exec(req.url);
+  if (edited) return changeTool(req, res, tools, edited[1]);
   const restore = req.method === 'POST' && /^\/api\/tools\/([a-z0-9-]+)\/restore$/.exec(req.url);
-  if (restore) return restoreTool(res, tools, restore[1]);
+  if (restore) return followAgain(res, tools, restore[1]);
+  const forgotten = req.method === 'DELETE' && /^\/api\/removed\/([a-z0-9-]+)$/.exec(req.url);
+  if (forgotten) return forget(res, forgotten[1]);
   return send(res, 404, { error: 'Unknown request.' });
 }
 
@@ -201,8 +241,9 @@ async function api(req, res) {
   if (search) return searchFeeds(res, search[1]);
   const tools = await readTools();
   if (req.method === 'GET' && req.url === '/api/tools') {
-    const names = (list) => list.map(({ id, name }) => ({ id, name }));
-    return send(res, 200, { tools: names(tools), removed: (await removedTools()).map(({ id, name, logo }) => ({ id, name, logo: logo && `logos/${logo}` })) });
+    const own = new Set((await asideTools()).map((t) => t.id));
+    const removed = (await removedTools()).map(({ id, name, logo, logoUrl }) => ({ id, name, logo: logo ? `logos/${logo}` : logoUrl, own: own.has(id) }));
+    return send(res, 200, { tools: tools.map(fieldsOf), removed });
   }
   if (busy) return send(res, 409, { error: 'The page is being updated: try again in a moment.' });
   busy = true;

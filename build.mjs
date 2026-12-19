@@ -360,7 +360,8 @@ function modelsInPress(list, maker) {
 // The agents of a tool that the press names: searched once a day
 const pageText = async (url) => text(withoutCode(await (await get(url)).text()));
 async function pressOf({ id, name }) {
-  const known = lastBuild.tools.find((t) => t.id === id)?.press;
+  // Another name (a tool edited) is searched at once
+  const known = lastBuild.tools.find((t) => t.id === id && t.name === name)?.press;
   if (known && now - new Date(known.at) < 864e5) return known;
   try {
     return { at: now.toISOString(), agents: await agentsInPress(name, { rss, page: pageText }) };
@@ -372,7 +373,7 @@ async function pressOf({ id, name }) {
 // The company of a tool: its CEO and its news are read again every 6 hours, the price of its share at each build.
 // { at } alone when the tool has none, so that it is not searched each time
 async function companyFor(tool) {
-  const last = lastBuild.tools.find((t) => t.id === tool.id)?.company;
+  const last = lastBuild.tools.find((t) => t.id === tool.id && t.name === tool.name)?.company;
   const known = last?.given === JSON.stringify(tool.company) ? last : undefined;
   if (known && now - new Date(known.at) < 6 * 36e5) {
     if (!known.symbol) return known;
