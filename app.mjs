@@ -26,11 +26,11 @@ const INDEX = join(DIST, 'index.html');
 const WAIT = 2500;
 
 // Rebuilds the page; only the tools of `only` are read again, the others come from the last build;
-// without `only`, every tool is read again
+// without `only`, every tool is read again. Started without a window, the app must not open one for the build
 function build(only) {
   const args = only ? ['build.mjs', `--only=${only.join(',')}`] : ['build.mjs'];
   return new Promise((resolve) => {
-    execFile(process.execPath, args, { cwd: ROOT, timeout: 300_000 }, (error, stdout, stderr) => resolve({ error, log: `${stdout}${stderr}` }));
+    execFile(process.execPath, args, { cwd: ROOT, timeout: 300_000, windowsHide: true }, (error, stdout, stderr) => resolve({ error, log: `${stdout}${stderr}` }));
   });
 }
 
@@ -140,8 +140,17 @@ function stop(res) {
   send(res, 200, { stopped: true });
 }
 
+// Reads every tool again now, without waiting for the next hour
+async function updateNow(res) {
+  const { error, log } = await build();
+  if (!error) return send(res, 200, { updated: true });
+  console.error(log);
+  return send(res, 502, { error: 'The page could not be updated: try again later.' });
+}
+
 function change(req, res, tools) {
   if (req.method === 'POST' && req.url === '/api/tools') return addTool(req, res, tools);
+  if (req.method === 'POST' && req.url === '/api/update') return updateNow(res);
   if (req.method === 'POST' && req.url === '/api/stop') return stop(res);
   const match = req.method === 'DELETE' && /^\/api\/tools\/([a-z0-9-]+)$/.exec(req.url);
   if (match) return removeTool(res, tools, match[1]);
@@ -220,7 +229,7 @@ function openPage() {
   const url = address();
   console.log(`Opening ${url} in the browser`);
   const [command, args] = { win32: ['cmd', ['/c', 'start', '', url]], darwin: ['open', [url]] }[process.platform] ?? ['xdg-open', [url]];
-  execFile(command, args, () => {});
+  execFile(command, args, { windowsHide: true }, () => {});
 }
 
 const server = createServer((req, res) => {
