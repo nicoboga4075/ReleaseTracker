@@ -193,6 +193,38 @@ async function github(repo) {
   }));
 }
 
+// The new repositories of a GitHub account that got noticed: some projects come out there without an article (Rattle, of Anthropic).
+// Created in the last year, with at least 1000 stars
+const STARS = 1000;
+const ON_GITHUB = 'New on GitHub: ';
+const YEAR = 365 * 86_400_000;
+const signless = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+async function githubAccount(account) {
+  const since = new Date(now - YEAR).toISOString().slice(0, 10);
+  const query = encodeURIComponent(`org:${account} created:>=${since} stars:>=${STARS}`);
+  const { items } = await (await get(`https://api.github.com/search/repositories?per_page=50&sort=stars&q=${query}`)).json();
+  return Promise.all(items.map(async (repo) => {
+    const readme = await get(`https://raw.githubusercontent.com/${repo.full_name}/HEAD/README.md`).then((r) => r.text()).catch(() => '');
+    // Its name as its README writes it (Rattle for rattle)
+    const heading = /^# +(.+)$/m.exec(readme)?.[1].trim() ?? '';
+    const name = signless(heading) === signless(repo.name) ? heading : repo.name;
+    return {
+      title: `${ON_GITHUB}${name}`,
+      url: repo.html_url,
+      date: new Date(repo.created_at),
+      summary: shorten(text(repo.description || presentation(readme, name))),
+      image: `https://opengraph.githubassets.com/1/${repo.full_name}`,
+      stage: /\b(?:research preview|experimental)\b/i.test(`${repo.description ?? ''} ${readme.slice(0, 600)}`) ? 'beta' : undefined,
+    };
+  }));
+}
+// The paragraph of a README that says what the project is ("Rattle is a..."), or else its first one
+function presentation(readme, name) {
+  const paragraphs = readme.split(/\r?\n\s*\r?\n/).map((p) => p.trim()).filter((p) => /^[\p{L}*_`[]/u.test(p) && !p.startsWith('[!'))
+    .map((p) => p.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]/g, ''));
+  return (paragraphs.find((p) => p.toLowerCase().startsWith(`${name.toLowerCase()} is `)) ?? paragraphs[0] ?? '').replace(/(?: with the following \w+)?:$/, '.');
+}
+
 // One field of an RSS item, without its CDATA wrapper
 function field(xml, tag) {
   const start = xml.indexOf(`<${tag}>`);
@@ -251,6 +283,7 @@ const READERS = {
   feedly: (source) => once(`feedly ${source.kind} ${source.feed}`, feedly(source.feed, source.kind === 'release' ? undefined : 'article')),
   rss: (source) => once(`rss ${source.feed}`, () => rss(source.feed)),
   github: (source) => github(source.repo),
+  'github-account': (source) => githubAccount(source.account),
   press: (source, tool) => press(source.query, tool),
 };
 
@@ -635,8 +668,10 @@ function releasesOf(list) {
 const productName = ({ product, latest }, tool) => [...product.split(' ').filter((w) => /^\p{Lu}/u.test(w) && !/^(?:v|version|release)$/i.test(w) && w.toLowerCase() !== tool.toLowerCase()), latest.name].join(' ');
 // The other models: the newest of each family, named in a piece of news of the last 6 months
 const MODEL_DAYS = 183;
-function versionsOf({ id, name, pressModels }) {
+function versionsOf({ id, name, pressModels }, { models: hasModels = true }) {
   const own = entries.filter((e) => e.tool === id);
+  // "models": false in tools.json: its news names the models of others that it offers (GPT in Microsoft Copilot)
+  if (!hasModels) return releasesOf(own.filter((e) => ['update', 'security', 'beta'].includes(e.type)));
   const models = modelsOf(own.filter((e) => e.type === 'model'));
   const since = new Date(now - MODEL_DAYS * 864e5).toISOString().slice(0, 10);
   const show = ({ name, date, url }) => ({ name, date, url });
@@ -677,7 +712,8 @@ function releasedOn(name, list) {
 }
 function agentsOf({ id, name: toolName, agents = [] }, press) {
   const since = new Date(now - MODEL_DAYS * 864e5).toISOString().slice(0, 10);
-  const all = entries.filter((e) => (e.tool === id || e.also?.includes(id)) && e.type !== 'retired');
+  // A repository ("Skills for Claude Code") is about an agent, and does not bring it out
+  const all = entries.filter((e) => (e.tool === id || e.also?.includes(id)) && e.type !== 'retired' && !e.title.startsWith(ON_GITHUB));
   const own = all.filter((e) => e.date >= since);
   const isNote = (e) => !['article', 'upcoming'].includes(e.type);
   const names = [...agents];
@@ -693,7 +729,7 @@ function agentsOf({ id, name: toolName, agents = [] }, press) {
   }).filter(Boolean);
   return [...inNews, ...inPress].sort((a, b) => b.date.localeCompare(a.date));
 }
-const tools = results.map((r, i) => ({ ...r.tool, versions: versionsOf(r.tool), agents: agentsOf(TOOLS[i], r.tool.press) }));
+const tools = results.map((r, i) => ({ ...r.tool, versions: versionsOf(r.tool, TOOLS[i]), agents: agentsOf(TOOLS[i], r.tool.press) }));
 
 const icons = new URL('./assets/icons/', import.meta.url);
 const symbols = await Promise.all((await readdir(icons)).filter((f) => f.endsWith('.svg')).map(async (file) => {

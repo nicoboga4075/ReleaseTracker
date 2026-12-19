@@ -33,6 +33,7 @@ The release notes and articles, day by day.
 - Filter by tool, kind of news and period, or search.
 - **Coming soon** keeps the articles of TestingCatalog and NewsIA about what a company prepares or tests.
 - **Share**, at the end of each piece of news, copies its link or sends it by email, on LinkedIn or with another app.
+- **New on GitHub** announces the new projects of Anthropic, OpenAI, Google Gemini and Microsoft on GitHub that have at least 1,000 stars (Rattle, the language of Anthropic), as some come out without an article.
 - Each article names its site, and the footer credits Feedly, TestingCatalog and NewsIA.
 
 ### Models, agents and versions
@@ -53,7 +54,7 @@ Where the models come from depends on the tool:
 
 ### Companies
 
-The company behind each tool.
+The company behind each tool, once when it has several (Microsoft and .NET).
 
 | Information | Period | Source | Read again |
 |---|---|---|---|
@@ -113,6 +114,8 @@ The tools followed are the union of two files:
 
 Any tool can be removed, and stays in the list of the gear, where **Add back** follows it again (`node tools.mjs restore claude` does the same). One of `tools.json` comes back with its own sources, even if you had edited it. One that you had added waits in `"aside"`, with its settings, until you add it back or forget it.
 
+With `"models": false`, the page does not look for models in the news of the tool: those of Microsoft name the models of others that Copilot offers.
+
 The tools with their own reader (the Claude changelog, the ChatGPT and Gemini release notes, the .NET and Python releases) are set in `tools.json` by hand.
 
 The agents and assistants of a tool are found by themselves (`agents-lib.mjs`), from the sentences that present them ("Claude Duet, our proactive agent"):
@@ -125,5 +128,6 @@ No name is written by hand in `tools.json`. The field of the page, or `--agent`,
 A source of `tools.json` can also be:
 
 - `"type": "rss"`, with `"feed"`: a feed read directly, for a site that Feedly does not know (NewsIA).
+- `"type": "github-account"`, with `"account"`: the repositories that a GitHub account created in the last year, from 1,000 stars.
 - `"match"`: a regular expression; only the entries whose title matches it are kept, for a site about several tools (TestingCatalog, NewsIA).
 - `"upcoming": true`: its articles about what is prepared or tested go to **Coming soon**.

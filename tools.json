@@ -25,6 +25,12 @@
         "feed": "https://raw.githubusercontent.com/Olshansk/rss-feeds/main/feeds/feed_anthropic_news.xml"
       },
       {
+        "type": "github-account",
+        "name": "the new GitHub repositories of anthropics",
+        "url": "https://github.com/anthropics",
+        "account": "anthropics"
+      },
+      {
         "type": "feedly",
         "name": "TestingCatalog (what is coming, via Feedly)",
         "url": "https://www.testingcatalog.com",
@@ -59,6 +65,12 @@
         "name": "Feedly (OpenAI News)",
         "url": "https://openai.com/news",
         "feed": "https://openai.com/news/rss.xml"
+      },
+      {
+        "type": "github-account",
+        "name": "the new GitHub repositories of openai",
+        "url": "https://github.com/openai",
+        "account": "openai"
       },
       {
         "type": "feedly",
@@ -97,6 +109,12 @@
         "feed": "https://blog.google/products/gemini/rss/"
       },
       {
+        "type": "github-account",
+        "name": "the new GitHub repositories of google-gemini",
+        "url": "https://github.com/google-gemini",
+        "account": "google-gemini"
+      },
+      {
         "type": "feedly",
         "name": "TestingCatalog (what is coming, via Feedly)",
         "url": "https://www.testingcatalog.com",
@@ -130,6 +148,34 @@
         "name": "Feedly (Python Insider)",
         "url": "https://blog.python.org/",
         "feed": "http://blog.python.org/feeds/posts/default"
+      }
+    ]
+  },
+  {
+    "id": "microsoft",
+    "name": "Microsoft",
+    "color": "#A8D86E",
+    "logoUrl": "https://github.com/microsoft.png?size=64",
+    "company": { "name": "Microsoft", "wikidata": "Q2283" },
+    "models": false,
+    "sources": [
+      {
+        "type": "feedly",
+        "name": "Feedly (Official Microsoft Blog)",
+        "url": "https://blogs.microsoft.com",
+        "feed": "https://blogs.microsoft.com/feed/"
+      },
+      {
+        "type": "feedly",
+        "name": "Feedly (Microsoft Copilot Blog)",
+        "url": "https://techcommunity.microsoft.com/category/microsoft-copilot/blog/microsoft-copilot-blog",
+        "feed": "https://techcommunity.microsoft.com/t5/s/gxcuf89792/rss/board?board.id=microsoft-copilot-blog"
+      },
+      {
+        "type": "github-account",
+        "name": "the new GitHub repositories of microsoft",
+        "url": "https://github.com/microsoft",
+        "account": "microsoft"
       }
     ]
   },

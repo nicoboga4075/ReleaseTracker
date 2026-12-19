@@ -638,9 +638,11 @@ function shareOf(c) {
   ];
 }
 const EVENTS = { ceo: 'Change of CEO', acquisition: 'Acquisitions', listing: 'Listing on the stock market', about: 'Its CEO in the news' };
-function companyCard(t) {
+// One card for a company, with the names of its other tools: Microsoft, .NET
+function companyCard([t, ...others]) {
   const c = t.company;
-  const card = el('li', { className: `t-${t.id}` }, el('div', { className: 'who' }, logo(t), el('span', { textContent: c.name }), ...(c.name === t.name ? [] : [el('small', { textContent: t.name })])), ...shareOf(c));
+  const names = [t, ...others].map((o) => o.name).filter((name) => name !== c.name);
+  const card = el('li', { className: `t-${t.id}` }, el('div', { className: 'who' }, logo(t), el('span', { textContent: c.name }), ...(names.length ? [el('small', { textContent: names.join(', ') })] : [])), ...shareOf(c));
   if (c.ceo) {
     const details = [c.ceo.since && `since ${longDay(c.ceo.since)}`, c.ceo.before && `after ${c.ceo.before}`, c.ceo.press && 'as the press says'].filter(Boolean).join(', ');
     card.append(el('h4', { textContent: 'CEO' }), el('p', {}, el('a', { href: c.ceo.url, target: '_blank', rel: 'noopener', textContent: c.ceo.name }), el('small', { textContent: details })));
@@ -654,12 +656,13 @@ function companyCard(t) {
   return card;
 }
 function showCompanies() {
-  const shown = tools.filter((t) => t.company?.name && (!state.tool.size || state.tool.has(t.id)));
+  const shown = new Map();
+  for (const t of tools) if (t.company?.name && (!state.tool.size || state.tool.has(t.id))) shown.set(t.company.name, [...(shown.get(t.company.name) ?? []), t]);
   // The prices are written again every minute: each card keeps its place in its news
   const places = new Map([...$('company-cards').children].map((card) => [card.className, card.querySelector('.rest')?.scrollTop]));
-  $('company-cards').replaceChildren(...shown.map(companyCard));
+  $('company-cards').replaceChildren(...[...shown.values()].map(companyCard));
   for (const card of $('company-cards').children) if (places.get(card.className)) card.querySelector('.rest').scrollTop = places.get(card.className);
-  $('no-company').hidden = shown.length > 0;
+  $('no-company').hidden = shown.size > 0;
 }
 async function readPrices() {
   if (location.hash !== '#companies' || document.hidden) return;

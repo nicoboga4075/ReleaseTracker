@@ -78,7 +78,7 @@ export function agentsInNews(list, tool) {
 }
 
 // The products that carry the name of the tool (Claude Design, Gemini in Chrome), in the titles of two pieces of news
-// or more, one of them a release note; then those named beside them three times or more ("ChatGPT Work and Codex").
+// or more, one of them a release note, or of five articles for a tool without release notes (Microsoft); then those named beside them three times or more ("ChatGPT Work and Codex").
 // A name followed by a number is a model, and a name followed by "plans" is a subscription
 export function productsInNews(list, tool) {
   const own = tool.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
@@ -92,7 +92,7 @@ export function productsInNews(list, tool) {
     return found;
   };
   const named = count(new RegExp(String.raw`(?<![\p{L}\p{N}.])(${own} (?:(?:in )?${WORD}(?: Agents?)?|agent|assistant))(?![\p{L}\p{N}]|[ -]\d)`, 'gu'), said.map(({ e, title }) => ({ e, text: title })));
-  const products = [...named].filter(([name, seen]) => seen.size > 1 && [...seen].some(isNote) && !isPlan(name.slice(tool.length + 1))).map(([name]) => name);
+  const products = [...named].filter(([name, seen]) => ((seen.size > 1 && [...seen].some(isNote)) || (seen.size > 4 && !list.some(isNote))) && !isPlan(name.slice(tool.length + 1))).map(([name]) => name);
   const beside = count(new RegExp(String.raw`(?<![\p{L}\p{N}.])${own} ${WORD} (?:and|or) (${WORD})(?![\p{L}\p{N}]|[ -]\d)|(?<![\p{L}\p{N}.])(${WORD}) (?:and|or) ${own} ${WORD}`, 'gu'), said.filter((s) => isNote(s.e)).map(({ e, all }) => ({ e, text: all })));
   for (const [name, seen] of beside) if (seen.size > 2 && name !== tool && !isPlan(name)) products.push(name);
   return products;
