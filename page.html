@@ -114,6 +114,11 @@ dialog::backdrop { background: rgb(10 13 20 / 70%); }
 #add .row { display: flex; gap: 8px; }
 #add .row input { flex: 1; min-width: 0; }
 #add .find { flex: none; height: 40px; font-size: 13px; }
+#add .open { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 4px; color: var(--muted); }
+#add .open:hover { background: var(--card); color: var(--text); }
+#add .open[hidden] { display: none; }
+#add .open svg { width: 18px; height: 18px; }
+.suggest li:has(.open) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px; }
 .suggest { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .suggest:empty { display: none; }
 .suggest button { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; width: 100%; padding: 6px 10px; border: 0; border-radius: 4px; background: var(--page); text-align: left; }
@@ -123,9 +128,10 @@ dialog::backdrop { background: rgb(10 13 20 / 70%); }
 .suggest small { grid-column: 1 / -1; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .suggest .none { padding: 4px 2px; font-size: 12px; }
 .suggest .none.bad { color: var(--bad); }
-@media (max-width: 560px) { dialog { padding: 18px 16px 20px; } .edit span { display: none; } #followed li { gap: 8px; } #add .row { flex-wrap: wrap; } #add .row input { flex-basis: 100%; } #add .find { width: 100%; justify-content: center; } }
+@media (max-width: 560px) { dialog { padding: 18px 16px 20px; } .edit span { display: none; } #followed li { gap: 8px; } #add .row { flex-wrap: wrap; } #add .row input { flex-basis: calc(100% - 48px); } #add .find { width: 100%; justify-content: center; } }
 #add .hint { font-size: 12px; color: var(--muted); }
-#add .actions { display: flex; gap: 8px; }
+#add .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+#add .actions .button { white-space: nowrap; }
 #add .primary { background: var(--pop); color: var(--deep); }
 #add .primary:hover { background: var(--muted); }
 #update, #stop { margin: 14px 8px 0 0; }
@@ -342,12 +348,12 @@ footer svg.i { width: 16px; height: 16px; }
     <p class="hint" id="form-hint"></p>
     <div class="field">
       <label class="name" for="repo">GitHub repository, for its releases <span class="need">Optional</span></label>
-      <div class="row"><input id="repo" name="repo" placeholder="nodejs/node" autocomplete="off" spellcheck="false"><button class="button find" type="button" data-find="repo"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg>Find on GitHub</button></div>
+      <div class="row"><input id="repo" name="repo" placeholder="nodejs/node" autocomplete="off" spellcheck="false"><a class="open" id="repo-open" target="_blank" rel="noopener" title="Open on GitHub" aria-label="Open on GitHub" hidden><svg class="i" aria-hidden="true"><use href="#i-open"/></svg></a><button class="button find" type="button" data-find="repo"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg>Find on GitHub</button></div>
       <ul class="suggest" id="repo-found" aria-live="polite"></ul>
     </div>
     <div class="field">
       <label class="name" for="feed">Address of its feed, for its articles <span class="need">Optional</span></label>
-      <div class="row"><input id="feed" name="feed" type="url" placeholder="https://nodejs.org/en/feed/blog.xml" autocomplete="off" spellcheck="false"><button class="button find" type="button" data-find="feed"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg>Find on Feedly</button></div>
+      <div class="row"><input id="feed" name="feed" type="url" placeholder="https://nodejs.org/en/feed/blog.xml" autocomplete="off" spellcheck="false"><a class="open" id="feed-open" target="_blank" rel="noopener" title="Open on Feedly" aria-label="Open on Feedly" hidden><svg class="i" aria-hidden="true"><use href="#i-open"/></svg></a><button class="button find" type="button" data-find="feed"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg>Find on Feedly</button></div>
       <ul class="suggest" id="feed-found" aria-live="polite"></ul>
     </div>
     <details id="options">
@@ -754,6 +760,7 @@ function setForm(tool = null) {
   else $('form-hint').textContent = tool.others ? kept : 'Without a repository or a feed, the page follows the articles of the press about it.';
   $('save').replaceChildren(icon(tool ? 'checkmark' : 'add'), tool ? 'Save the changes' : 'Add the tool');
   $('cancel').hidden = !tool;
+  linkFields();
   $('name').removeAttribute('aria-invalid');
   $('name-error').textContent = '';
   for (const list of document.querySelectorAll('#add .suggest')) list.replaceChildren();
@@ -833,6 +840,25 @@ async function showRemoved() {
     return row;
   }));
 }
+// The page of a repository on GitHub, and of a feed on Feedly (a browser shows the feed itself as code); none while the field is not complete
+const PAGES = {
+  repo(value) {
+    const repo = value.trim().replace(/^https:\/\/github\.com\//, '').replace(/\/$/, '');
+    return /^[\w.-]+\/[\w.-]+$/.test(repo) ? `https://github.com/${repo}` : '';
+  },
+  feed(value) {
+    const url = URL.canParse(value.trim()) ? new URL(value.trim()) : null;
+    return ['http:', 'https:'].includes(url?.protocol) ? `https://feedly.com/i/subscription/${encodeURIComponent(['feed', url.href].join('/'))}` : '';
+  },
+};
+function linkFields() {
+  for (const [field, pageOf] of Object.entries(PAGES)) {
+    const page = pageOf($(field).value);
+    $(`${field}-open`).hidden = !page;
+    if (page) $(`${field}-open`).href = page;
+  }
+}
+for (const field of Object.keys(PAGES)) $(field).oninput = linkFields;
 // The buttons that find the repository and the feed from the name of the tool
 const big = (n) => (n >= 1000 ? `${Math.round(n / 100) / 10}k` : String(n));
 const FINDERS = {
@@ -887,10 +913,14 @@ for (const button of document.querySelectorAll('[data-find]')) {
         const pick = el('button', { type: 'button', title: f.note }, el('strong', { textContent: f.title }), el('span', { textContent: f.side }), el('small', { textContent: f.note }));
         pick.onclick = () => {
           $(field).value = f.value;
+          linkFields();
           list.replaceChildren();
           $(field).focus();
         };
-        return el('li', {}, pick);
+        const site = field === 'repo' ? 'GitHub' : 'Feedly';
+        const open = el('a', { className: 'open', href: PAGES[field](f.value), target: '_blank', rel: 'noopener', title: `Open on ${site}` }, icon('open'));
+        open.setAttribute('aria-label', `Open ${f.title} on ${site}`);
+        return el('li', {}, pick, open);
       }));
     } catch (error) {
       say(error instanceof TypeError ? 'The search could not be reached: check the Internet connection.' : error.message, true);
