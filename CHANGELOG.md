@@ -2,6 +2,43 @@
 
 All notable changes to this project will be documented in this file. Dates are displayed in UTC.
 
+#### v1.2.0
+
+> 20 December 2026
+
+- ✨ Show the company behind each tool (18 December 2026) [`22350a4`](https://github.com/nicoboga4075/ReleaseTracker/commit/22350a46b66affdf3f1e45002a77d858d1ce11e3)
+- ✨ Find the models of more tools in their news and in the press (18 December 2026) [`f945214`](https://github.com/nicoboga4075/ReleaseTracker/commit/f945214c95d696e2cbee7f691e54cb4b2740db03)
+- ♻️ Fix the issues that Sonar found in the companies and the models (19 December 2026) [`b31d335`](https://github.com/nicoboga4075/ReleaseTracker/commit/b31d335c596f2cafaac3ca2a4c4642e5bb22ae86)
+- ✨ Update the page from a button, without a console window (19 December 2026) [`6434c13`](https://github.com/nicoboga4075/ReleaseTracker/commit/6434c138bd58100fe365c8ae08b675d5336a94ef)
+- 💄 Keep the kinds of news in view under a long list of tools (19 December 2026) [`9bbbbbc`](https://github.com/nicoboga4075/ReleaseTracker/commit/9bbbbbcf9605fd8aabc1abac99ae43f52fe7ab59)
+- 💄 Keep the form to add a tool in view under a long list (19 December 2026) [`b116e1f`](https://github.com/nicoboga4075/ReleaseTracker/commit/b116e1fe1260efe6ab49614c9fc17bbc51c791a7)
+- 🍱 Update the screenshot with the current page (19 December 2026) [`b003e9d`](https://github.com/nicoboga4075/ReleaseTracker/commit/b003e9d69d47776140cc2ea98b95e7cd341c8851)
+- 📝 Make the Use the app section of the README easier to read (19 December 2026) [`70be531`](https://github.com/nicoboga4075/ReleaseTracker/commit/70be531980abd59bbd9e56ea2afb35361f952464)
+- 💄 Show the tooltips in the style of the page (19 December 2026) [`2e1d9e3`](https://github.com/nicoboga4075/ReleaseTracker/commit/2e1d9e33abcaa3b0c30b1bdb43c6663d68c9c8c8)
+- 🐛 Keep the last news when a source does not answer (19 December 2026) [`48fef63`](https://github.com/nicoboga4075/ReleaseTracker/commit/48fef634ddd111c9ee3a937f81fed239b8fc9c32)
+- 🚸 Show which fields are required to add a tool (19 December 2026) [`48add4d`](https://github.com/nicoboga4075/ReleaseTracker/commit/48add4d40f4748d7b28782093d3a4e8ea5f99270)
+- 💄 Give every card the same size (19 December 2026) [`2e659e6`](https://github.com/nicoboga4075/ReleaseTracker/commit/2e659e67a46381c5c9d6984ade2f61603bc5a78f)
+- ✨ Mark what is new with a flash (19 December 2026) [`25e6ec2`](https://github.com/nicoboga4075/ReleaseTracker/commit/25e6ec288ae911fba92207c9bf68bdc5fae7ebae)
+- ✨ Edit a tool, and add back any removed one (19 December 2026) [`09bd32c`](https://github.com/nicoboga4075/ReleaseTracker/commit/09bd32c57aad8800e27791ce317ae928080e71fd)
+- ✨ Share a piece of news (19 December 2026) [`f41fee2`](https://github.com/nicoboga4075/ReleaseTracker/commit/f41fee2f1655996f92a3f9de782d182d5a8e4af7)
+- ✨ Open a repository or a feed before choosing it (19 December 2026) [`9dc500f`](https://github.com/nicoboga4075/ReleaseTracker/commit/9dc500fe60a6568f56e7b9738e0075f3739014ec)
+- ✨ Follow Microsoft, and the new projects on GitHub (19 December 2026) [`0f4e5cc`](https://github.com/nicoboga4075/ReleaseTracker/commit/0f4e5cc368b2b5a2b1e329132a2870afa962002f)
+- 🚨 Fix the issues that Sonar found (19 December 2026) [`ea4b65f`](https://github.com/nicoboga4075/ReleaseTracker/commit/ea4b65fd20f72721228a230d9f7a955cbb54f101)
+- 🚸 Ask before adding a tool whose company is already followed (19 December 2026) [`a061bfd`](https://github.com/nicoboga4075/ReleaseTracker/commit/a061bfdba35f234838552325c73896bcd2549abe)
+- 🐛 Find the models that the articles announce (19 December 2026) [`1260e69`](https://github.com/nicoboga4075/ReleaseTracker/commit/1260e69582f948b15c40fe8f06f84b950af08457)
+- ✨ Find a tool from its name alone, with its products, its prices and its company (19 December 2026) [`5ed5687`](https://github.com/nicoboga4075/ReleaseTracker/commit/5ed56877a5eafc5ca3c3a8a44cffa06888e9516e)
+- ✨ Find a tool in the list on the left, by its name or its company (19 December 2026) [`ecefcca`](https://github.com/nicoboga4075/ReleaseTracker/commit/ecefcca825deb0321d8a37cff6deab2dc94dc58e)
+- ✨ Propose names with their logo while one is typed, and find a company by its SIREN (19 December 2026) [`7d3e4d5`](https://github.com/nicoboga4075/ReleaseTracker/commit/7d3e4d56a14060168942ac2de6ac9b97c5ee74f2)
+- 🚸 Ignore the company of a tool when it repeats its name (19 December 2026) [`62867ce`](https://github.com/nicoboga4075/ReleaseTracker/commit/62867ce211dfdff90e5225ca5c6f8c434f0dd49e)
+- ♻️ Move the style and the script of the page to their own files (19 December 2026) [`2c0ed50`](https://github.com/nicoboga4075/ReleaseTracker/commit/2c0ed500e4aa36c6d942201457201e3c02e237c6)
+- ✨ Find the small French companies by the number in their legal notice (20 December 2026) [`4f668ec`](https://github.com/nicoboga4075/ReleaseTracker/commit/4f668ecbcac4f70e2c2ca739c58dfb0e2fd693db)
+- 🐛 Ask a site again when it does not answer, and wait for the limit of GitHub (20 December 2026) [`270bd2b`](https://github.com/nicoboga4075/ReleaseTracker/commit/270bd2b46bfbf84cfcd5734d9405e78cad3d7dc0)
+- 📝 Say why the icons come from DuckDuckGo and not from Logo.dev (20 December 2026) [`9ae7bc6`](https://github.com/nicoboga4075/ReleaseTracker/commit/9ae7bc62c50766bc6ba5e03298e3ee5d640b6eec)
+- 🐛 Leave out a proposed name whose address is only a page on another site (20 December 2026) [`26d2e10`](https://github.com/nicoboga4075/ReleaseTracker/commit/26d2e1018589312101c7529e7a02acfe01f28652)
+- ✨ Find the own site of a product given by hand, signed by its company (20 December 2026) [`e7aa9b5`](https://github.com/nicoboga4075/ReleaseTracker/commit/e7aa9b5ee8490cd59802663cbceb9f2854e32b0d)
+- ✨ Show the logo of the French companies proposed while a name is typed (20 December 2026) [`472d23b`](https://github.com/nicoboga4075/ReleaseTracker/commit/472d23bc96c8c854a05588cc5b8e065bd2c16df3)
+- 🍱 Update the screenshot with the search of the tools (20 December 2026) [`f55d1e6`](https://github.com/nicoboga4075/ReleaseTracker/commit/f55d1e684743fc1b882b256a82b8f05760d9c62c)
+
 #### v1.1.0
 
 > 17 December 2026
