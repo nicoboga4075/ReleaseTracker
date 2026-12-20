@@ -374,7 +374,8 @@ async function namedInWikidata(words) {
   const found = ids.flatMap((id) => {
     const entity = entities[id];
     const label = labelOf(entity);
-    const site = claims(entity, WEBSITE).map((c) => valueOf(c).replace(/^http:/, 'https:')).find((url) => URL.canParse(url));
+    // An address with a "?" is not a home page: books.google.com/books?id=... is the page of one book on the site of Google
+    const site = claims(entity, WEBSITE).slice(0, 1).map((c) => valueOf(c).replace(/^http:/, 'https:')).find((url) => URL.canParse(url) && !new URL(url).search);
     const isMaker = isCompany(entity) || claims(entity, KIND).some((c) => MAKERS.includes(valueOf(c).id));
     // A town, a person, an episode, or another name that does not have these letters
     if (!site || !label || label.length > 40 || !` ${label.toLowerCase()}`.includes(` ${words}`)) return [];
