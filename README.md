@@ -71,22 +71,23 @@ The news of the companies is chosen by its titles: open it to check.
 
 #### Services that are not used
 
-Release Tracker asks nothing of these three, which are one family:
+Release Tracker asks nothing of these four. The first three are one family:
 
 | Service | What it is | Why it is not used |
 |---|---|---|
 | Clearbit | Data about companies, bought by HubSpot at the end of 2023 | Its offer is being merged into HubSpot: its address for logos no longer answers |
 | Breeze Intelligence | What Clearbit became inside HubSpot | It completes the records of customers kept in HubSpot, and is paid with credits |
 | [HubSpot](https://www.hubspot.com) | A CRM, to manage customers | It needs an account and a key, when Release Tracker works without any |
+| [Logo.dev](https://www.logo.dev) | Logos of companies, from the address of their site | It needs an account and a key, even for its free plan: DuckDuckGo gives the icons of the sites without any |
 
-Wikidata and the French register give the site, the SIREN and the SIRET without them.
+Wikidata and the French register give the site, the SIREN and the SIRET without them, and DuckDuckGo or the site itself gives the logo.
 
 ### The gear
 
 The gear next to **Tools** opens **My tools**, the list of all of them, with its own **Find a tool**. When this list is too long for the window, the one on the left scrolls, so that the kinds of news stay in view.
 
 - **Add a tool**: only its name is required. Its GitHub repository and the address of its feed are optional. **Find on GitHub** and **Find on Feedly** look for them from the name: click an answer to fill the field. The arrow beside an answer or a filled field opens its page on GitHub or Feedly, to check it first.
-- While a name is typed, the page proposes companies and products with their logo, from Wikidata and the French register (icons of the sites by DuckDuckGo). Choosing one also gives its site, and its SIREN when it is French. Any other name can be typed.
+- While a name is typed, the page proposes companies and products with their logo, from Wikidata and the French register (icons of the sites by DuckDuckGo, which needs no account and no key, or else the one that the site itself gives once the tool is added). Choosing one also gives its site, and its SIREN when it is French. Any other name can be typed.
 - With a name alone, the page looks for the rest by itself (`site-lib.mjs`): the official feed that Feedly knows (Meta), or else the site of the company (Wikidata, or else an address made of its name, kept only when its legal notice writes its number in the French register, which also finds the small companies: Flaminem, Legal2Digital) with its feed (Bassetti), its changelog (Soft Concept) or the articles of its sitemap (Galadrim), and the products that this site presents (Ethnos, Web Reports), read once a day. When its site cannot be read, its products and subsidiaries come from its page of Wikipedia (ArgonOS and Sinequa, of ChapsVision). When nothing is found, it follows the articles of the press about it, found by Google News (ASML).
 - **Crypto** or **Cryptomonnaies** follows the press about them, with the prices of the eight most valuable ones. A single one also has its price, by its own name (Bitcoin, Solana).
 - **SIREN or SIRET**, in **More options** (or `--siren`), says which French company it is, when others share its name or when the tool has another one (Ethnos, of Soft Concept). The number is checked in the French register.
