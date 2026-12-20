@@ -42,8 +42,22 @@ const shorten = (s, max = 220) => (s.length <= max ? s : `${s.slice(0, s.lastInd
 const day = (s) => new Date(`${s} UTC`);
 const isAddress = (u) => typeof u === 'string' && u.startsWith('https://');
 
+const ask = (url) => fetch(url, { signal: AbortSignal.timeout(30_000), headers: { 'user-agent': 'release-tracker' } });
+// How long to wait before asking a site again, or nothing when it would answer the same.
+// GitHub takes 10 searches a minute, and says when the next ones can start
+function waitAfter(res) {
+  if (!res || res.status >= 500) return 3000;
+  if (![403, 429].includes(res.status) || res.headers.get('x-ratelimit-remaining') !== '0') return undefined;
+  const wait = Number(res.headers.get('x-ratelimit-reset')) * 1000 - Date.now() + 1000;
+  return wait <= 65_000 ? Math.max(wait, 1000) : undefined;
+}
 async function get(url) {
-  const res = await fetch(url, { signal: AbortSignal.timeout(30_000), headers: { 'user-agent': 'release-tracker' } });
+  let res = await ask(url).catch(() => null);
+  const wait = res?.ok ? undefined : waitAfter(res);
+  if (wait) {
+    await new Promise((resolve) => { setTimeout(resolve, wait); });
+    res = await ask(url);
+  }
   if (!res.ok) throw Object.assign(new Error(`${url} answered ${res.status}`), { status: res.status });
   return res;
 }
