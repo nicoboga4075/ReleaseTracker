@@ -172,6 +172,12 @@
         "feed": "https://techcommunity.microsoft.com/t5/s/gxcuf89792/rss/board?board.id=microsoft-copilot-blog"
       },
       {
+        "type": "feedly",
+        "name": "Feedly (Microsoft Azure Blog)",
+        "url": "https://azure.microsoft.com/en-us/blog/",
+        "feed": "http://azure.microsoft.com/blog/feed/"
+      },
+      {
         "type": "github-account",
         "name": "the new GitHub repositories of microsoft",
         "url": "https://github.com/microsoft",

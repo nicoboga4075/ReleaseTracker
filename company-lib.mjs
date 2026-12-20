@@ -107,7 +107,8 @@ async function findCompany(name) {
 
 // The sites of the company with this name, as Wikidata gives them: one for each country for some
 export async function officialSites(name) {
-  const entity = await findCompany(name);
+  // Neo4j is known as a software, and not as a company
+  const entity = await findCompany(name) ?? await findMaker(name);
   return entity && !isCoin(entity) ? claims(entity, WEBSITE).map(valueOf).filter((url) => url.startsWith('https://')) : [];
 }
 
@@ -346,8 +347,15 @@ function isSameCompany(entity, found) {
 // of the register, each with what it needs to be found without a doubt
 const PLACE = 'P625';
 const BIRTH = 'P569';
-// Business, company, public company, technology company, software company, software, web application, programming language, chatbot
-const MAKERS = ['Q4830453', 'Q783794', 'Q891723', 'Q18388277', 'Q1058914', 'Q7397', 'Q189210', 'Q9143', 'Q870780'];
+// Business, company, public company, technology company, software company, software, free software, proprietary software, web application, programming language, chatbot
+const MAKERS = ['Q4830453', 'Q783794', 'Q891723', 'Q18388277', 'Q1058914', 'Q7397', 'Q341', 'Q218616', 'Q189210', 'Q9143', 'Q870780'];
+// The best known of the softwares and services with exactly this name
+async function findMaker(name) {
+  const { search = [] } = await wikidata({ action: 'wbsearchentities', search: name, language: 'en', limit: '7' });
+  const same = search.filter((s) => s.label?.toLowerCase() === name.toLowerCase()).map((s) => s.id);
+  const found = same.length ? Object.values(await entitiesOf(same)) : [];
+  return found.find((entity) => claims(entity, KIND).some((c) => MAKERS.includes(valueOf(c).id)) && claims(entity, WEBSITE).length) ?? null;
+}
 // Asked at once and only once, so as not to hold the typing back. After a refusal (429), nothing is asked before the time it gives
 let quietUntil = 0;
 async function askOnce(params) {
@@ -360,17 +368,16 @@ async function askOnce(params) {
   }
 }
 async function namedInWikidata(words) {
-  // The first search knows the beginning of a word (mistr); the second one, for few answers only, the names of other kinds
+  // The first search knows the beginning of a word (mistr); the second one, the names of other kinds (Azure, a platform)
   const start = words.replace(/[^\p{L}\p{N}. ]/gu, ' ').trim();
   const kinds = MAKERS.map((kind) => `${KIND}=${kind}`).join('|');
-  const makers = await askOnce({ action: 'query', list: 'search', srsearch: `${start}* haswbstatement:${kinds}`, srlimit: '10' });
-  const ids = (makers.query?.search ?? []).map((s) => s.title);
-  if (ids.length < 3) {
-    const others = await askOnce({ action: 'wbsearchentities', search: words, language: 'en', limit: '10' });
-    ids.push(...(others.search ?? []).map((s) => s.id).filter((id) => !ids.includes(id)));
-  }
+  const [makers, others] = await Promise.all([
+    askOnce({ action: 'query', list: 'search', srsearch: `${start}* haswbstatement:${kinds}`, srlimit: '10' }),
+    askOnce({ action: 'wbsearchentities', search: words, language: 'en', limit: '10' }),
+  ]);
+  const ids = [...new Set([...(makers.query?.search ?? []).map((s) => s.title), ...(others.search ?? []).map((s) => s.id)])];
   if (!ids.length) return [];
-  const { entities = {} } = await askOnce({ action: 'wbgetentities', ids: ids.join('|'), props: 'claims|labels|descriptions', languages: 'en|mul' });
+  const { entities = {} } = await askOnce({ action: 'wbgetentities', ids: ids.join('|'), props: 'claims|labels|descriptions|sitelinks', languages: 'en|mul' });
   const found = ids.flatMap((id) => {
     const entity = entities[id];
     const label = labelOf(entity);
@@ -380,7 +387,9 @@ async function namedInWikidata(words) {
     // A town, a person, an episode, or another name that does not have these letters
     if (!site || !label || label.length > 40 || !` ${label.toLowerCase()}`.includes(` ${words}`)) return [];
     if (!isMaker && (claims(entity, PLACE).length || claims(entity, BIRTH).length)) return [];
-    return [{ name: shortName(label), note: entity.descriptions?.en?.value ?? '', site: new URL(site).origin, rank: 2 * isMaker + isCompany(entity) + 2 * label.toLowerCase().startsWith(words) + 4 * (label.toLowerCase() === words), french: isFrom(entity, FRANCE) }];
+    // The pages of Wikipedia about it tell how well known it is: Azure before Azure Power
+    const fame = Math.min(Object.keys(entity.sitelinks ?? {}).length, 40) / 20;
+    return [{ name: shortName(label), note: entity.descriptions?.en?.value ?? '', site: new URL(site).origin, rank: 2 * isMaker + isCompany(entity) + 2 * label.toLowerCase().startsWith(words) + 4 * (label.toLowerCase() === words) + fame, french: isFrom(entity, FRANCE) }];
   }).sort((a, b) => b.rank - a.rank);
   // Figma, its product and its company: one line
   return found.filter((a, i) => found.findIndex((b) => b.name.toLowerCase() === a.name.toLowerCase()) === i);

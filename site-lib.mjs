@@ -30,7 +30,7 @@ function linksOf(html, base) {
 }
 
 // mistral.ai and news.mistral.ai have the name of Mistral, pythondigest.ru does not have the one of Python
-const hasDomain = (url, name) => URL.canParse(url) && compact(new URL(url).host.split('.').at(-2) ?? '') === compact(name);
+export const hasDomain = (url, name) => URL.canParse(url) && compact(new URL(url).host.split('.').at(-2) ?? '') === compact(name);
 
 // The feed that Feedly knows under the name of the tool ("Meta Newsroom" for Meta): the one of its own site, or one that many people read
 const READERS = 10_000;
@@ -38,10 +38,17 @@ const domainOf = (url) => new URL(url).host.split('.').slice(-2).join('.');
 const FEED_WORDS = new Set(['the', 'official', 'newsroom', 'news', 'blog', 'feed', 'rss', 'latest']);
 async function namedFeed(name, site) {
   const { results = [] } = await (await read(`https://cloud.feedly.com/v3/search/feeds?count=10&query=${encodeURIComponent(name)}`)).json();
-  const isNamed = ({ title = '' }) => slug(title).split('-').filter((w) => !FEED_WORDS.has(w)).join('') === compact(name);
+  const wordsIn = ({ title = '' }) => slug(title).split('-').filter((w) => !FEED_WORDS.has(w));
+  const isNamed = (feed) => wordsIn(feed).join('') === compact(name);
   // asml.fi is not the site of ASML when asml.com is
   const isOwn = (feed) => hasDomain(feed, name) && (!site || domainOf(site) === domainOf(feed));
-  return results.find((r) => r.feedId?.startsWith('feed/http') && isNamed(r) && (r.subscribers >= READERS || isOwn(r.feedId.slice(5))))?.feedId.slice(5);
+  const feeds = results.filter((r) => r.feedId?.startsWith('feed/http')).map((r) => ({ ...r, feed: r.feedId.slice(5) }));
+  const named = feeds.find((r) => isNamed(r) && (r.subscribers >= READERS || isOwn(r.feed)));
+  if (named) return { feed: named.feed };
+  // The Microsoft Azure Blog, on a site of Microsoft, is the one of Azure, and says whose product it is
+  const makerOf = (r) => r.title.split(' ').find((w) => hasDomain(r.feed, w) && wordsIn(r).join('') === compact(w) + compact(name));
+  const made = feeds.find((r) => r.subscribers >= READERS && makerOf(r));
+  return made && { feed: made.feed, maker: makerOf(made) };
 }
 
 // The site of a French company that Wikidata does not know (Soft Concept): an address made of its name counts only when its
@@ -189,7 +196,8 @@ export async function discover({ name, siren, company, site }) {
   // The site of the name chosen in the form is the first one to read
   const sites = [...new Set([...(site ? [`${site}/`] : []), ...await sitesOf(maker, siren).catch(() => [])])];
   const own = sites.find((s) => hasDomain(s, maker));
-  const feed = await namedFeed(name, own).catch(() => null);
+  const { feed, maker: owner } = await namedFeed(name, own).catch(() => null) ?? {};
+  if (owner) return { sources: [feedSource(feed)], found: true, company: { name: owner }, site: `https://${new URL(feed).host}` };
   if (feed) return { sources: [feedSource(feed)], found: true, ...(own && { site: new URL(own).origin }) };
   const small = sites.length || siren ? null : await smallCompany(name).catch(() => null);
   if (small) sites.push(small.site);
@@ -239,7 +247,14 @@ export async function productsOfWikipedia(name) {
 // initials, are no name (Audit RH), nor is the name of the company with a word more (Bassetti France)
 const PAGES = 40;
 // The pages that every site has
-const ASIDE = /legal|privacy|cookie|contact|terms|conditions|careers|carrieres|sitemap|about/i;
+const ASIDE = /^why-|presse?$|legal|privacy|cookie|contact|terms|conditions|careers|carrieres|sitemap|about/i;
+// The parts of a site that list other things than its products: the languages of GitHub, the customers of Neo4j, the authors of GitLab
+const LISTS = new Set(['trending', 'topics', 'users', 'customers', 'customer-stories', 'case-study', 'case-studies', 'partners', 'event', 'events', 'evenements', 'blog', 'author', 'authors', 'community', 'resources', 'docs', 'pricing', 'press', 'news', 'integrations']);
+// On the site of somebody else, only what has its name: Coheris CRM on coheris.com, not Defect Management on owaspsamm.org
+function isProductPage(url, name, site) {
+  if (url.host.startsWith('docs.') || url.pathname.split('/').slice(0, -1).some((part) => LISTS.has(part))) return false;
+  return domainOf(url.href) === domainOf(site) || compact(name).includes(compact(domainOf(url.href).split('.')[0]));
+}
 const INVITES = /^(?:découvrir|découvrez|discover|explore|learn more about|en savoir plus sur) /i;
 // "Anne-Frédérique ROYON" is a person, with the family name in capitals as the French write it
 const isPerson = (words) => /^\p{Lu}\p{Ll}/u.test(words) && /^\p{Lu}{4,}$/u.test(words.split(' ').slice(1).at(-1) ?? '');
@@ -267,6 +282,37 @@ export async function siteOfProduct(name, maker) {
   }));
   return kept(found)[0];
 }
+// The page of a site that lists all its products (azure.microsoft.com/products): each has a page under it, whose name is
+// in the link or in the heading of its card. Null for a site without such a page
+const FEW = 10;
+// "App Service" is Azure App Service elsewhere on these pages; Batch or Automation, alone, say nothing in a piece of news
+function wholeName(name, tool, everything) {
+  if (name.includes(tool)) return { name };
+  return everything.includes(`${tool} ${name}`) ? { name: `${tool} ${name}` } : { name, isCommon: true };
+}
+export async function catalogOf(site, tool) {
+  const home = await read(site);
+  const { host } = new URL(home.url);
+  const first = await home.text();
+  const page = linksOf(first, home.url).find(({ url }) => url.host === host && /\/products\/?$/.test(url.pathname))?.url;
+  if (!page) return null;
+  const html = withoutCode(await (await read(page.href)).text());
+  const everything = textOf(`${withoutCode(first)} ${html}`);
+  const root = `${page.pathname.replace(/\/$/, '')}/`;
+  const found = new Map();
+  for (const part of html.split(/(?=<h[2-6][\s>])/)) {
+    const heading = textOf(/^<h[2-6][^<>]*>([\s\S]*?)<\/h[2-6]>/.exec(part)?.[1] ?? '');
+    const its = linksOf(part, page.href).filter(({ url }) => url.host === host && url.pathname.startsWith(root) && /^[^/]+\/?$/.test(url.pathname.slice(root.length)));
+    // A card has one product; under another heading (a menu), each link gives its own name
+    const isCard = new Set(its.map(({ url }) => url.pathname.replace(/\/$/, ''))).size === 1;
+    for (const { words, url } of its) {
+      const name = isCard && heading ? heading : words;
+      const key = url.pathname.replace(/\/$/, '');
+      if (name && name.length <= 60 && !found.has(key)) found.set(key, { ...wholeName(name, tool, everything), url: url.href });
+    }
+  }
+  return found.size >= FEW ? [...found.values()] : null;
+}
 export async function productsOfSite(site, tool) {
   const pages = await pagesOf(site);
   const lower = new Set(pages.flatMap((p) => textOf(withoutCode(p.html)).match(/(?<![\p{L}\p{N}])\p{Ll}[\p{L}\p{N}]*/gu) ?? []));
@@ -277,7 +323,7 @@ export async function productsOfSite(site, tool) {
   for (const { words, url } of pages.flatMap((p) => linksOf(p.html, p.url))) {
     const name = words.replace(INVITES, '');
     const last = url.pathname.split('/').findLast(Boolean) ?? '';
-    if (ASIDE.test(last)) continue;
+    if (ASIDE.test(last) || !isProductPage(url, name, site)) continue;
     const isInvited = name !== words || withoutInitials(name).trim().includes(' ');
     // Mobi-Survey 2 is at /mobi-survey/
     const isPage = last && [compact(name), compact(name.replace(/ \d+$/, ''))].includes(compact(last));

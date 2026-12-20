@@ -160,7 +160,7 @@ main { min-width: 0; padding: 16px 24px 40px 28px; }
 #cards dl { margin-bottom: 0; font-size: 13px; }
 #cards dt { margin-top: 12px; color: var(--muted); }
 #cards dd { display: flex; flex-wrap: wrap; gap: 6px; margin: 5px 0 0; }
-.chip { padding: 2px 10px; border-radius: 4px; background: var(--button); font-weight: 500; text-decoration: none; white-space: nowrap; }
+.chip { padding: 2px 10px; border-radius: 4px; background: var(--button); font-weight: 500; text-decoration: none; }
 .chip svg.i { width: 13px; height: 13px; margin: 0 3px 0 -3px; vertical-align: -2px; color: var(--new); }
 /* The latest news, models and versions */
 .new { display: inline-flex; align-items: center; gap: 3px; padding: 0 9px 0 6px; border-radius: 10px; background: var(--new); color: var(--deep); font-size: 12px; font-weight: 600; line-height: 20px; white-space: nowrap; }

@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs';
 import { cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { agentsInNews, agentsInPress, productsInNews } from './agents-lib.mjs';
 import { coinsOf, companyOf, lowerWords, oneOf, priceOf, search } from './company-lib.mjs';
-import { articlesOf, productsOfSite, productsOfWikipedia, siteOfProduct } from './site-lib.mjs';
+import { articlesOf, catalogOf, hasDomain, productsOfSite, productsOfWikipedia, siteOfProduct } from './site-lib.mjs';
 import { readTools } from './tools-lib.mjs';
 
 // The version of the app, as on its GitHub release: the one of package.json
@@ -476,15 +476,21 @@ async function pressOf({ id, name }) {
     return known;
   }
 }
+async function listOf(site, name, company) {
+  if (site === 'wikipedia') return productsOfWikipedia(name);
+  const catalog = await catalogOf(site, name);
+  // azure.microsoft.com is a site of Microsoft: its menu presents Surface and Windows, which are not products of Azure
+  return catalog ?? (company && hasDomain(site, company.name) ? [] : productsOfSite(site, name));
+}
 // The products that the site of a tool presents (site-lib.mjs), or its page of Wikipedia when only the press is followed: read once a day.
 // Those given by hand that it does not present have a site of their own (Lauria, of Legal2Digital)
-async function productsFor({ id, name, site = 'wikipedia' }, sources, agents = []) {
+async function productsFor({ id, name, site = 'wikipedia' }, sources, agents = [], company = null) {
   if (site === 'wikipedia' && sources.some((s) => s.type !== 'press' || s.query !== name)) return undefined;
   const known = lastBuild.tools.find((t) => t.id === id)?.products;
   const given = agents.join(', ');
   if (known?.site === site && (known.given ?? '') === given && now - new Date(known.at) < 864e5) return known;
   try {
-    const list = await (site === 'wikipedia' ? productsOfWikipedia(name) : productsOfSite(site, name));
+    const list = await listOf(site, name, company);
     const missing = agents.filter((a) => !list.some((p) => signless(p.name) === signless(a)));
     const others = await Promise.all(missing.map((a) => siteOfProduct(a, name)));
     return { at: now.toISOString(), site, given, list: [...list, ...others.filter(Boolean)] };
@@ -542,7 +548,7 @@ const results = await Promise.all(TOOLS.map(async ({ sources, logo, logoUrl, age
     }
   }
   if (failed.length) keepLastNews(tool.id, found);
-  const [products, press, company, pressModels] = await Promise.all([productsFor(tool, sources, agents), pressOf(tool), companyFor({ ...tool, company: given }), pressModelsOf({ ...tool, sources, isFound, company: given })]);
+  const [products, press, company, pressModels] = await Promise.all([productsFor(tool, sources, agents, given), pressOf(tool), companyFor({ ...tool, company: given }), pressModelsOf({ ...tool, sources, isFound, company: given })]);
   return { tool: { ...tool, logo: logoOf(logo, logoUrl), failed, press, company, pressModels, products }, entries: [...found.values()], unread: failed.length + (pressKept.has(tool.id) ? 1 : 0) >= sources.length };
 }));
 // Nothing at all could be read: the page stays as it is, with the time of its last update, and the app tries again in 10 minutes
@@ -840,10 +846,16 @@ function agentsOf({ id, name: toolName, sources, agents = [] }, { press, company
   // ChatGPT Dots is Dots, already given
   const isKnown = (name) => names.some((n) => namedIn(n).test(name) || namedIn(name).test(n));
   for (const name of [...agentsInNews(own, toolName), ...productsInNews(own, toolName)]) if (!isKnown(name)) names.push(name);
+  // A product with its own blog: the Microsoft Azure Blog is the one of Azure
+  for (const source of sources) {
+    const product = source.name?.split(`(${toolName} `)[1]?.split(' Blog)')[0];
+    if (product && source.name.endsWith(' Blog)') && !isKnown(product)) names.push(product);
+  }
   const inPress = (press?.agents ?? []).filter((a) => a.date >= since && !isKnown(a.name));
   const inNews = names.map((name) => {
     // Argonos and ArgonOS are the same product
     const product = products.find((p) => p.name === name);
+    if (product?.isCommon) return product;
     const says = product ? new RegExp(namedIn(name).source, 'iu') : namedIn(name);
     const inTitle = own.filter((e) => says.test(e.title));
     const named = inTitle.length ? inTitle : own.filter((e) => says.test(e.summary ?? ''));
@@ -854,7 +866,9 @@ function agentsOf({ id, name: toolName, sources, agents = [] }, { press, company
   }).filter(Boolean);
   return [...inNews, ...inPress].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
 }
-const tools = results.map((r, i) => ({ ...r.tool, versions: versionsOf(r.tool, TOOLS[i]), agents: agentsOf(TOOLS[i], r.tool) }));
+// Azure, on a site of Microsoft: the press about it names the models of others (MAI Code 2, Windows 11)
+const isProduct = ({ name, site }, company) => Boolean(site && company && company.name !== name && hasDomain(site, company.name));
+const tools = results.map((r, i) => ({ ...r.tool, versions: versionsOf(r.tool, { models: !isProduct(r.tool, TOOLS[i].company), ...TOOLS[i] }), agents: agentsOf(TOOLS[i], r.tool) }));
 
 const icons = new URL('./assets/icons/', import.meta.url);
 const symbols = await Promise.all((await readdir(icons)).filter((f) => f.endsWith('.svg')).map(async (file) => {

@@ -87,7 +87,10 @@ function sameAddress(source) {
 export function complete(tools, tool, { sources, company, ...more }) {
   const isFree = (source) => !tools.some((t) => t.sources.some((s) => sameAddress(s) === sameAddress(source)));
   const free = sources.filter(isFree);
-  if (free.length) Object.assign(tool, more, { sources: free, ...(company && !tool.company && { company }) });
+  if (company && !tool.company) tool.company = company;
+  if (free.length) Object.assign(tool, more, { sources: free });
+  // Another tool follows them (the Azure Blog, with Microsoft): the press is left, with its own site for its logo
+  else if (company && more.site) tool.site = more.site;
 }
 
 // The name of a tool, that no other tool has; throws a sentence for the user
