@@ -8,7 +8,7 @@ import { createServer } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { nameCompany, namesLike, priceOf } from './company-lib.mjs';
-import { discover, iconOf } from './site-lib.mjs';
+import { discover, iconOf, iconOfCompany } from './site-lib.mjs';
 import { asideTools, complete, editTool, fieldsOf, forgetTool, isBare, makeTool, pressSource, readTools, removedTools, removeTool, restoreTool, sameCompany, saveTools } from './tools-lib.mjs';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
@@ -94,6 +94,17 @@ async function searchNames(res, query) {
     namesKept.set(words, names);
   }
   return send(res, 200, { names: namesKept.get(words) });
+}
+
+// The logo of a proposed French company, whose site the register does not give: its SIREN, then its name
+const iconsKept = new Map();
+async function searchIcon(res, query) {
+  const [, siren, name] = /^(\d{9}) (.+)$/.exec(decodeURIComponent(query)) ?? [];
+  if (!siren) return send(res, 400, { error: 'Give a SIREN and a name.' });
+  if (iconsKept.size >= 200) iconsKept.clear();
+  // Two pages that ask at once wait for the same answer; a failure is asked again
+  if (!iconsKept.has(siren)) iconsKept.set(siren, iconOfCompany(name, siren).catch(() => { iconsKept.delete(siren); }));
+  return send(res, 200, { icon: await iconsKept.get(siren) ?? null });
 }
 
 // The icon that Feedly knows for a feed
@@ -286,14 +297,14 @@ async function listTools(res, tools) {
   return send(res, 200, { tools: tools.map(fieldsOf), removed });
 }
 
-const SEARCHES = { feeds: searchFeeds, names: searchNames };
+const SEARCHES = { feeds: searchFeeds, names: searchNames, icon: searchIcon };
 async function api(req, res) {
   if (req.method !== 'GET' && !fromPage(req)) return send(res, 403, { error: 'Only the Release Tracker page can change the tools.' });
   if (req.method === 'GET' && req.url === '/api/status') return send(res, 200, { app: 'release-tracker', built: await builtAt() });
   if (req.method === 'GET' && req.url === '/api/prices') return send(res, 200, { prices: await readPrices() });
   if (req.method === 'GET' && req.url === '/api/events') return events(req, res);
   if (req.method === 'POST' && req.url === '/api/show') return showPages(res);
-  const search = req.method === 'GET' && /^\/api\/(feeds|names)\?q=([^&]{1,200})$/.exec(req.url);
+  const search = req.method === 'GET' && /^\/api\/(feeds|names|icon)\?q=([^&]{1,200})$/.exec(req.url);
   if (search) return SEARCHES[search[1]](res, search[2]);
   const tools = await readTools();
   if (req.method === 'GET' && req.url === '/api/tools') return listTools(res, tools);

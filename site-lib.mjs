@@ -106,6 +106,11 @@ export async function iconOf(site) {
   const icon = href && new URL(href, res.url).href;
   return icon?.startsWith('https://') ? icon : undefined;
 }
+// The icon of a French company, on the site that writes its number
+export async function iconOfCompany(name, siren) {
+  const [site] = await guessedSites(name, siren);
+  return site && iconOf(site);
+}
 // A feed without an article says nothing
 const hasArticles = (feed) => read(feed).then((r) => r.text()).then((xml) => /<(?:item|entry)[\s>]/.test(xml)).catch(() => false);
 // Where the articles of a site are, for one that does not give its feed
@@ -254,7 +259,8 @@ async function pagesOf(site) {
 }
 // The site of a product given by hand, when it has its own and the one of its maker does not name it: lauria.ai, "par Legal2Digital"
 export async function siteOfProduct(name, maker) {
-  const signed = new RegExp(String.raw`(?:by|par|signée?|©) ${maker.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)}(?![\p{L}\p{N}])`, 'iu');
+  const its = maker.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
+  const signed = new RegExp(String.raw`(?:by|par|signée?|©) ${its}(?![\p{L}\p{N}])`, 'iu');
   const found = await Promise.allSettled(['com', 'fr', 'ai', 'io'].map(async (end) => {
     const { url, words } = await wordsOf(`${compact(name)}.${end}`);
     return signed.test(words) && { name, url };

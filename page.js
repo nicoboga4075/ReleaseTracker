@@ -606,6 +606,13 @@ function nameRow(found) {
   const initial = found.name.replace(/[^\p{L}\p{N}]/gu, '').charAt(0).toUpperCase();
   const picture = logo({ id: 'proposed', name: initial, logo: found.site && `https://icons.duckduckgo.com/ip3/${new URL(found.site).host}.ico` });
   const pick = el('button', { type: 'button' }, picture, el('strong', { textContent: found.name }), el('span', { textContent: isFollowed ? 'Already followed' : '' }), el('small', { textContent: found.note }));
+  // A company of the French register comes without its site: its logo takes the place of its initial once it is found
+  if (!found.site && found.siren) {
+    const its = encodeURIComponent(`${found.siren} ${found.name}`);
+    ask('GET', `/api/icon?q=${its}`).then(({ icon: address }) => {
+      if (address) picture.replaceWith(logo({ id: 'proposed', name: initial, logo: address }));
+    }).catch(() => {});
+  }
   pick.onclick = () => {
     $('name').value = found.name;
     $('siren').value = found.siren ? spaced(found.siren) : '';
