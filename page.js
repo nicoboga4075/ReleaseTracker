@@ -37,7 +37,7 @@ function icon(name) {
 function logo(tool) {
   const initial = () => el('span', { className: `initial t-${tool.id}`, textContent: tool.name.replace(/[^\p{L}\p{N}]/gu, '').charAt(0).toUpperCase() });
   if (!tool.logo) return initial();
-  const img = el('img', { src: tool.logo, alt: '', className: /^https:/.test(tool.logo) ? 'web' : '' });
+  const img = el('img', { src: tool.logo, alt: '', className: tool.logo.startsWith('https:') ? 'web' : '' });
   img.onerror = () => img.replaceWith(initial());
   return img;
 }
@@ -116,7 +116,7 @@ function drawBars(found) {
     const bar = el('i', { title: `${n} ${n === 1 ? 'piece' : 'pieces'} of news, ${when}` });
     bar.style.opacity = 0.35 + (0.65 * i) / (weeks.length - 1);
     const blocks = Math.ceil((n / top) * 6);
-    week.sort();
+    week.sort((a, b) => a.localeCompare(b));
     for (let k = 0; k < blocks; k += 1) bar.append(el('b', { className: `t-${week[Math.floor((k / blocks) * n)]}` }));
     return bar;
   }));
@@ -343,7 +343,7 @@ function showView() {
   for (const id of ['news-view', 'types', 'types-title']) $(id).hidden = shown !== '#news';
   for (const a of document.querySelectorAll('.views a')) a.setAttribute('aria-current', String(a.hash === shown && 'page'));
   fitTools();
-  readPrices();
+  void readPrices();
 }
 // The list of tools leaves room for the kinds of news: too long for the window, it scrolls, with three tools in view at least
 const FEWEST = 3;
@@ -378,7 +378,7 @@ function findTools() {
 }
 $('find-tool').oninput = findTools;
 window.addEventListener('resize', fitTools);
-document.fonts.ready.then(fitTools);
+void document.fonts.ready.then(fitTools);
 window.addEventListener('hashchange', showView);
 function clearFilters() {
   state.tool.clear();
@@ -511,7 +511,7 @@ function fillManager() {
     return toolRow(t, `${count} pieces of news in all`, edit, remove, 'Remove it?', () => change(`Removing ${t.name}…`, () => ask('DELETE', `/api/tools/${t.id}`), (a) => `${a.name} removed.`));
   });
   $('followed').replaceChildren(...rows);
-  showRemoved();
+  void showRemoved();
 }
 // The tools removed on this computer, under the others: one click follows them again, as they were.
 // Those added here can also be forgotten; those of tools.json always stay
@@ -636,7 +636,7 @@ async function proposeNames() {
 }
 $('name').oninput = () => {
   if ($('name').value.trim()) nameGiven();
-  proposeNames();
+  void proposeNames();
 };
 const nameField = document.querySelector('.names');
 nameField.addEventListener('focusout', (event) => { if (!nameField.contains(event.relatedTarget)) closeNames(); });
@@ -696,7 +696,7 @@ $('add').onsubmit = (event) => {
   const reading = `Reading the news of ${form.name.trim()}: it can take a minute…`;
   const agents = form.agents.split(',');
   if (editing) {
-    change(reading, () => ask('PUT', `/api/tools/${editing.id}`, { ...form, agents }), (a) => `${a.name} changed.${missedOf(a)}`);
+    void change(reading, () => ask('PUT', `/api/tools/${editing.id}`, { ...form, agents }), (a) => `${a.name} changed.${missedOf(a)}`);
     return;
   }
   const done = (a) => {
@@ -704,7 +704,7 @@ $('add').onsubmit = (event) => {
     return `${a.name} added with ${a.found} pieces of news.${missed}`;
   };
   const add = (anyway) => change(reading, () => ask('POST', '/api/tools', { name: form.name, repos: [form.repo], feeds: [form.feed], agents, company: form.company, siren: form.siren, duns: form.duns, site: chosen?.site, anyway }), done, () => add(true));
-  add(false);
+  void add(false);
 };
 // The buttons that change the tools show only when the app answers
 // The page listens to the app: it reloads itself when the page was built again (a tool added

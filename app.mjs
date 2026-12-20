@@ -8,7 +8,7 @@ import { createServer } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { nameCompany, namesLike, priceOf } from './company-lib.mjs';
-import { discover } from './site-lib.mjs';
+import { discover, iconOf } from './site-lib.mjs';
 import { asideTools, complete, editTool, fieldsOf, forgetTool, isBare, makeTool, pressSource, readTools, removedTools, removeTool, restoreTool, sameCompany, saveTools } from './tools-lib.mjs';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
@@ -113,7 +113,9 @@ async function addIcon(tool) {
 
 async function siteIcon(site) {
   const address = `https://icons.duckduckgo.com/ip3/${new URL(site).host}.ico`;
-  return fetch(address, { signal: AbortSignal.timeout(10_000) }).then((r) => (r.ok ? address : undefined)).catch(() => undefined);
+  const isKnown = await fetch(address, { signal: AbortSignal.timeout(10_000) }).then((r) => r.ok).catch(() => false);
+  // DuckDuckGo does not know the small sites (Flaminem)
+  return isKnown ? address : iconOf(site).catch(() => undefined);
 }
 
 // Builds the page with a new tool, and counts its news

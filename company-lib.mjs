@@ -321,6 +321,12 @@ async function bySiren(siren) {
   const { results = [] } = await getJson(`https://recherche-entreprises.api.gouv.fr/search?q=${siren}`);
   return results.find((r) => r.siren === siren) ?? null;
 }
+// Flaminem is the name of Flaminem Factory
+export async function isNamedInRegister(siren, name) {
+  const found = await bySiren(siren);
+  const simple = (words) => words.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '');
+  return Boolean(found) && simple(found.nom_complet ?? found.nom_raison_sociale).startsWith(simple(name));
+}
 // A tool whose SIREN is given takes the company of this number, when it has another name (Ethnos, of Soft Concept)
 export async function nameCompany(tool) {
   if (!tool.siren) return;
@@ -381,7 +387,11 @@ async function namedInWikidata(words) {
 async function namedInRegister(words) {
   const { results = [] } = await getJson(`https://recherche-entreprises.api.gouv.fr/search?${new URLSearchParams({ q: words, per_page: '25', etat_administratif: 'A' })}`);
   const word = words.toLowerCase();
-  return results.filter((r) => r.nom_raison_sociale?.toLowerCase().startsWith(word) && (STAFF[r.tranche_effectif_salarie] || r.categorie_entreprise === 'GE')).map((r) => {
+  const named = results.filter((r) => r.nom_raison_sociale?.toLowerCase().startsWith(word));
+  const large = named.filter((r) => STAFF[r.tranche_effectif_salarie] || r.categorie_entreprise === 'GE');
+  // The small ones (Legal2Digital) only when there is no other, for a word long enough
+  const small = word.length > 4 ? named.slice(0, 3) : [];
+  return (large.length ? large : small).map((r) => {
     const { name, city, staff, siren } = registerOf(r);
     return { name: capital(shortName(name)), note: ['French company', city, staff && `${staff} employees`].filter(Boolean).join(', '), siren, french: true };
   });

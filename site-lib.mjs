@@ -1,6 +1,6 @@
 // What a name alone gives: the official feed of a tool or its company, its site, and the products that its site presents.
 // Nothing is written by hand: Feedly, Wikidata and the French register find the feed and the site, and the site tells the rest.
-import { frenchProofs, officialSites, topCoins } from './company-lib.mjs';
+import { frenchProofs, isNamedInRegister, officialSites, topCoins } from './company-lib.mjs';
 import { feedSource, pressSource, slug } from './tools-lib.mjs';
 
 async function read(url, tries = 2) {
@@ -47,22 +47,47 @@ async function namedFeed(name, site) {
 // The site of a French company that Wikidata does not know (Soft Concept): an address made of its name counts only when its
 // home page or its legal notice writes its number in the register, or the postcode of its head office
 const NOTICE = /mentions-?legales|legal/i;
-async function provenSite(host, name, { siren, postcode }) {
+const withoutCode = (html) => html.replace(/<(script|style)[\s\S]*?<\/\1>/g, ' ');
+// The words of the home page of a site and of its legal notice
+async function wordsOf(host) {
   const home = await read(`https://www.${host}/`).catch(() => read(`https://${host}/`));
   const html = await home.text();
-  const notices = [...new Set(linksOf(html, home.url).filter(({ url }) => url.host === new URL(home.url).host && NOTICE.test(url.pathname) && !/\.\w{2,4}$/.test(url.pathname)).map(({ url }) => url.href))].slice(0, 2);
+  const notices = [...new Set(linksOf(html, home.url).filter(({ url }) => url.host === new URL(home.url).host && NOTICE.test(url.pathname) && !/\.\w{2,4}$/.test(url.pathname)).map(({ url }) => url.href))]
+    // Before the pages about something else (/annonces-legales/)
+    .sort((a, b) => b.includes('mentions') - a.includes('mentions')).slice(0, 2);
   const others = await Promise.all(notices.map((url) => read(url).then((r) => r.text()).catch(() => '')));
-  const words = [html, ...others].map(textOf).join(' ');
+  return { url: home.url, words: [html, ...others].map(withoutCode).map(textOf).join(' ') };
+}
+async function provenSite(host, name, { siren, postcode }) {
+  const { url, words } = await wordsOf(host);
   const isProven = words.replace(/[\s.]/g, '').includes(siren) || (compact(words).includes(compact(name)) && new RegExp(String.raw`(?<!\d)${postcode}(?!\d)`).test(words));
   if (!isProven) throw new Error(`${host} is the site of somebody else`);
-  return home.url;
+  return url;
+}
+// The addresses that a company with this name can have; with its number, the first word of its name is tried too (Flaminem Factory)
+function hostsOf(name, siren) {
+  const [first] = slug(name).split('-');
+  const words = [...new Set([slug(name), compact(name), ...(siren && first.length > 4 ? [first] : [])])];
+  return [...words.flatMap((w) => ['com', 'fr', 'ai', 'io'].map((end) => `${w}.${end}`)), ...['group.com', 'groupe.com', 'groupe.fr'].map((end) => `${slug(name)}-${end}`)];
+}
+const kept = (answers) => answers.filter((a) => a.status === 'fulfilled' && a.value).map((a) => a.value);
+// The other way round, for a small company that the register alone does not tell from others (Flaminem, Legal2Digital): the number
+// that its legal notice writes must be the one of a company with this name
+async function smallCompany(name) {
+  const found = await Promise.allSettled(hostsOf(name).map(async (host) => {
+    const { url, words } = await wordsOf(host);
+    const numbers = [...words.replace(/[\s.]/g, '').matchAll(/(?:RCS|SIREN|SIRET)\D{0,60}(\d{9})/gi)].map((m) => m[1]);
+    for (const siren of [...new Set(numbers)].slice(0, 3)) {
+      if (await isNamedInRegister(siren, name)) return { site: url, siren };
+    }
+    return null;
+  }));
+  return kept(found)[0];
 }
 async function guessedSites(name, siren) {
   const proofs = await frenchProofs(name, siren);
   if (!proofs) return [];
-  const words = [...new Set([slug(name), compact(name)])];
-  const hosts = [...words.flatMap((w) => ['com', 'fr', 'ai', 'io'].map((end) => `${w}.${end}`)), ...['group.com', 'groupe.com', 'groupe.fr'].map((end) => `${slug(name)}-${end}`)];
-  return (await Promise.allSettled(hosts.map((host) => provenSite(host, name, proofs)))).filter((s) => s.status === 'fulfilled').map((s) => s.value);
+  return kept(await Promise.allSettled(hostsOf(name, siren).map((host) => provenSite(host, name, proofs))));
 }
 
 // The sites of the company with this name
@@ -72,6 +97,27 @@ async function sitesOf(name, siren) {
   if (proven.length) return proven;
   const official = await officialSites(name).catch(() => []);
   return official.length || siren ? official : guessedSites(name);
+}
+// The icon that a site gives for itself, the one for a phone first: it is the sharpest
+export async function iconOf(site) {
+  const res = await read(site);
+  const links = ((await res.text()).match(/<link\s[^<>]*>/g) ?? []).filter((l) => /rel="[^"]*icon/.test(l));
+  const href = /href="([^"]+)"/.exec(links.find((l) => l.includes('apple-touch-icon')) ?? links[0])?.[1];
+  const icon = href && new URL(href, res.url).href;
+  return icon?.startsWith('https://') ? icon : undefined;
+}
+// A feed without an article says nothing
+const hasArticles = (feed) => read(feed).then((r) => r.text()).then((xml) => /<(?:item|entry)[\s>]/.test(xml)).catch(() => false);
+// Where the articles of a site are, for one that does not give its feed
+async function articlesSource(html, address) {
+  const { host, origin } = new URL(address);
+  const sections = [...new Set(linksOf(html, address).filter(({ url }) => url.host === host).map(({ url }) => SECTION.exec(url.pathname)?.[0]).filter(Boolean))].slice(0, 4);
+  if (!sections.length) return null;
+  const [best] = (await articlesIn(origin, sections.map((section) => `${origin}${section}`))).sort((a, b) => b.list.length - a.list.length);
+  if (best.list.length >= FEWEST) return { type: 'site-articles', name: `the articles of ${host}`, url: best.address };
+  // Its articles are beside its blog and not under it: WordPress gives the feed of this page (Flaminem)
+  const feed = `${origin}${sections[0]}feed/`;
+  return await hasArticles(feed) ? feedSource(feed) : null;
 }
 // What a site offers to follow: its feed, and its changelog when the plugin of WordPress makes it
 async function followable(address, name) {
@@ -83,17 +129,11 @@ async function followable(address, name) {
   const sources = [];
   const changelog = linksOf(html, res.url).find(({ url }) => url.pathname.includes('changelog'))?.url.href;
   if (changelog && (await (await read(changelog)).text()).includes('cha-release-item')) sources.push({ type: 'wordpress-changelog', name: 'its changelog', url: changelog });
-  // A feed without an article says nothing
-  const address2 = feed && new URL(feed, res.url).href;
-  if (address2 && /<(?:item|entry)[\s>]/.test(await (await read(address2)).text())) sources.push(feedSource(address2));
-  if (!sources.length) {
-    // Without a feed, its articles are in its sitemap (Galadrim)
-    const { host, origin } = new URL(res.url);
-    const sections = [...new Set(linksOf(html, res.url).filter(({ url }) => url.host === host).map(({ url }) => SECTION.exec(url.pathname)?.[0]).filter(Boolean))].slice(0, 4);
-    const lists = sections.length ? await articlesIn(origin, sections.map((section) => `${origin}${section}`)) : [];
-    const [best] = lists.sort((a, b) => b.list.length - a.list.length);
-    if (best?.list.length >= FEWEST) sources.push({ type: 'site-articles', name: `the articles of ${host}`, url: best.address });
-  }
+  const ownFeed = feed && new URL(feed, res.url).href;
+  if (ownFeed && await hasArticles(ownFeed)) sources.push(feedSource(ownFeed));
+  // Without a feed, its articles are in its sitemap (Galadrim)
+  const articles = sources.length ? null : await articlesSource(html, res.url);
+  if (articles) sources.push(articles);
   return sources.length ? { site: new URL(res.url).origin, sources } : null;
 }
 
@@ -131,6 +171,13 @@ async function allCoins(name) {
 }
 
 // What to add to a tool that has only a name; null when nothing is found: it then follows the press
+async function firstFollowable(sites, name) {
+  for (const address of sites.slice(0, 4)) {
+    const found = await followable(address, name).catch(() => null);
+    if (found) return found;
+  }
+  return null;
+}
 export async function discover({ name, siren, company, site }) {
   if (COINS.test(slug(name))) return allCoins(name);
   const maker = siren && company ? company.name : name;
@@ -139,12 +186,13 @@ export async function discover({ name, siren, company, site }) {
   const own = sites.find((s) => hasDomain(s, maker));
   const feed = await namedFeed(name, own).catch(() => null);
   if (feed) return { sources: [feedSource(feed)], found: true, ...(own && { site: new URL(own).origin }) };
-  for (const address of sites.slice(0, 4)) {
-    const found = await followable(address, maker).catch(() => null);
-    if (found) return { ...found, found: true };
-  }
+  const small = sites.length || siren ? null : await smallCompany(name).catch(() => null);
+  if (small) sites.push(small.site);
+  const number = small && { siren: small.siren };
+  const found = await firstFollowable(sites, siren ? slug(maker).split('-')[0] : maker);
+  if (found) return { ...found, ...number, found: true };
   // The press of its country speaks more of a French company (ChapsVision)
-  if (siren || await frenchProofs(name).catch(() => null)) return { sources: [{ ...pressSource(name), french: true }] };
+  if (siren || small || await frenchProofs(name).catch(() => null)) return { ...number, sources: [{ ...pressSource(name), french: true }] };
   return null;
 }
 
@@ -188,7 +236,9 @@ const PAGES = 40;
 // The pages that every site has
 const ASIDE = /legal|privacy|cookie|contact|terms|conditions|careers|carrieres|sitemap|about/i;
 const INVITES = /^(?:découvrir|découvrez|discover|explore|learn more about|en savoir plus sur) /i;
-const isName = (words) => words.split(' ').every((w) => /^[\p{Lu}\d]/u.test(w)) && words.split(' ').length < 4;
+// "Anne-Frédérique ROYON" is a person, with the family name in capitals as the French write it
+const isPerson = (words) => /^\p{Lu}\p{Ll}/u.test(words) && /^\p{Lu}{4,}$/u.test(words.split(' ').slice(1).at(-1) ?? '');
+const isName = (words) => words.split(' ').every((w) => /^[\p{Lu}\d]/u.test(w)) && words.split(' ').length < 4 && !isPerson(words);
 async function pagesOf(site) {
   const home = await read(site);
   const html = await home.text();
@@ -204,7 +254,7 @@ async function pagesOf(site) {
 }
 export async function productsOfSite(site, tool) {
   const pages = await pagesOf(site);
-  const lower = new Set(pages.flatMap((p) => textOf(p.html.replace(/<(script|style)[\s\S]*?<\/\1>/g, ' ')).match(/(?<![\p{L}\p{N}])\p{Ll}[\p{L}\p{N}]*/gu) ?? []));
+  const lower = new Set(pages.flatMap((p) => textOf(withoutCode(p.html)).match(/(?<![\p{L}\p{N}])\p{Ll}[\p{L}\p{N}]*/gu) ?? []));
   const isOwn = (name) => name.toLowerCase().split(/[ '-]/).some((w) => /\p{L}/u.test(w) && !lower.has(w));
   const withoutInitials = (name) => name.replace(/(?<![\p{L}\p{N}])\p{Lu}{2,4}(?![\p{L}\p{N}])/gu, '');
   const isOther = (name) => !slug(name).startsWith(slug(tool)) && ![...found.values()].some((p) => p.name === name);
