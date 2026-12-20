@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs';
 import { cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { agentsInNews, agentsInPress, productsInNews } from './agents-lib.mjs';
 import { coinsOf, companyOf, lowerWords, oneOf, priceOf, search } from './company-lib.mjs';
-import { articlesOf, productsOfSite, productsOfWikipedia } from './site-lib.mjs';
+import { articlesOf, productsOfSite, productsOfWikipedia, siteOfProduct } from './site-lib.mjs';
 import { readTools } from './tools-lib.mjs';
 
 // The version of the app, as on its GitHub release: the one of package.json
@@ -476,13 +476,18 @@ async function pressOf({ id, name }) {
     return known;
   }
 }
-// The products that the site of a tool presents (site-lib.mjs), or its page of Wikipedia when only the press is followed: read once a day
-async function productsFor({ id, name, site = 'wikipedia' }, sources) {
+// The products that the site of a tool presents (site-lib.mjs), or its page of Wikipedia when only the press is followed: read once a day.
+// Those given by hand that it does not present have a site of their own (Lauria, of Legal2Digital)
+async function productsFor({ id, name, site = 'wikipedia' }, sources, agents = []) {
   if (site === 'wikipedia' && sources.some((s) => s.type !== 'press' || s.query !== name)) return undefined;
   const known = lastBuild.tools.find((t) => t.id === id)?.products;
-  if (known?.site === site && now - new Date(known.at) < 864e5) return known;
+  const given = agents.join(', ');
+  if (known?.site === site && (known.given ?? '') === given && now - new Date(known.at) < 864e5) return known;
   try {
-    return { at: now.toISOString(), site, list: await (site === 'wikipedia' ? productsOfWikipedia(name) : productsOfSite(site, name)) };
+    const list = await (site === 'wikipedia' ? productsOfWikipedia(name) : productsOfSite(site, name));
+    const missing = agents.filter((a) => !list.some((p) => signless(p.name) === signless(a)));
+    const others = await Promise.all(missing.map((a) => siteOfProduct(a, name)));
+    return { at: now.toISOString(), site, given, list: [...list, ...others.filter(Boolean)] };
   } catch (error) {
     console.error(`${name}, the products of its site: ${error.message}`);
     return known;
@@ -520,7 +525,7 @@ function keepLastNews(id, found) {
     else found.set(key(e), e);
   }
 }
-const results = await Promise.all(TOOLS.map(async ({ sources, logo, logoUrl, agents: _, models: __, found: isFound, company: given, ...tool }) => {
+const results = await Promise.all(TOOLS.map(async ({ sources, logo, logoUrl, agents, models: _, found: isFound, company: given, ...tool }) => {
   const kept = only && !only.includes(tool.id) && last.tools.find((t) => t.id === tool.id);
   if (kept) {
     return { tool: { ...kept, name: tool.name, color: tool.color }, entries: newsIn(last, tool.id) };
@@ -537,7 +542,7 @@ const results = await Promise.all(TOOLS.map(async ({ sources, logo, logoUrl, age
     }
   }
   if (failed.length) keepLastNews(tool.id, found);
-  const [products, press, company, pressModels] = await Promise.all([productsFor(tool, sources), pressOf(tool), companyFor({ ...tool, company: given }), pressModelsOf({ ...tool, sources, isFound, company: given })]);
+  const [products, press, company, pressModels] = await Promise.all([productsFor(tool, sources, agents), pressOf(tool), companyFor({ ...tool, company: given }), pressModelsOf({ ...tool, sources, isFound, company: given })]);
   return { tool: { ...tool, logo: logoOf(logo, logoUrl), failed, press, company, pressModels, products }, entries: [...found.values()], unread: failed.length + (pressKept.has(tool.id) ? 1 : 0) >= sources.length };
 }));
 // Nothing at all could be read: the page stays as it is, with the time of its last update, and the app tries again in 10 minutes

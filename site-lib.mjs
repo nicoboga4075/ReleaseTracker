@@ -252,6 +252,15 @@ async function pagesOf(site) {
   }
   return pages;
 }
+// The site of a product given by hand, when it has its own and the one of its maker does not name it: lauria.ai, "par Legal2Digital"
+export async function siteOfProduct(name, maker) {
+  const signed = new RegExp(String.raw`(?:by|par|signée?|©) ${maker.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)}(?![\p{L}\p{N}])`, 'iu');
+  const found = await Promise.allSettled(['com', 'fr', 'ai', 'io'].map(async (end) => {
+    const { url, words } = await wordsOf(`${compact(name)}.${end}`);
+    return signed.test(words) && { name, url };
+  }));
+  return kept(found)[0];
+}
 export async function productsOfSite(site, tool) {
   const pages = await pagesOf(site);
   const lower = new Set(pages.flatMap((p) => textOf(withoutCode(p.html)).match(/(?<![\p{L}\p{N}])\p{Ll}[\p{L}\p{N}]*/gu) ?? []));
