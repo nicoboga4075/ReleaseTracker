@@ -93,6 +93,15 @@ export function productsInNews(list, tool) {
   };
   const named = count(new RegExp(String.raw`(?<![\p{L}\p{N}.])(${own} (?:(?:in )?${WORD}(?: Agents?)?|agent|assistant))(?![\p{L}\p{N}]|[ -]\d)`, 'gu'), said.map(({ e, title }) => ({ e, text: title })));
   const products = [...named].filter(([name, seen]) => ((seen.size > 1 && [...seen].some(isNote)) || (seen.size > 4 && !list.some(isNote))) && !isPlan(name.slice(tool.length + 1))).map(([name]) => name);
+  // One title is enough when it only brings the product out: "Introducing Claude Conjectures", "Introducing Claude 3D Builds, now in beta"
+  const part = String.raw`(?:\d+)?${WORD}`;
+  const launched = count(new RegExp(String.raw`^(?:Introducing|Announcing|Meet) (?:the )?(${own} (?:in )?${part}(?: ${part}){0,2})(?=$|[:,.!](?!\d))`, 'gu'), said.map(({ e, title }) => ({ e, text: title })));
+  // Gemini Helium, also written Gemini 4 Helium, is a model
+  const isModel = (word) => new RegExp(String.raw`(?<![\p{L}\p{N}])${own} \d[\d.]* ${word}(?![\p{L}\p{N}])`, 'u').test(everything);
+  for (const name of launched.keys()) {
+    const word = name.slice(tool.length + 1);
+    if (!products.includes(name) && !isPlan(word) && !isModel(word)) products.push(name);
+  }
   const beside = count(new RegExp(String.raw`(?<![\p{L}\p{N}.])${own} ${WORD} (?:and|or) (${WORD})(?![\p{L}\p{N}]|[ -]\d)|(?<![\p{L}\p{N}.])(${WORD}) (?:and|or) ${own} ${WORD}`, 'gu'), said.filter((s) => isNote(s.e)).map(({ e, all }) => ({ e, text: all })));
   for (const [name, seen] of beside) if (seen.size > 2 && name !== tool && !isPlan(name)) products.push(name);
   return products;
