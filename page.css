@@ -271,6 +271,7 @@ a { color: inherit; }
 
 footer { grid-column: 1 / -1; position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: 2px 20px; align-items: center; justify-content: space-between; padding: 6px 16px; background: var(--deep); border-top: 1px solid var(--button); font-size: 13px; color: var(--muted); }
 footer span:first-child { display: flex; align-items: center; gap: 8px; color: var(--good); }
+footer span.updating:first-child { color: var(--warn); }
 footer svg.i { width: 16px; height: 16px; }
 
 @media (max-width: 1000px) { #bars { display: none; } }

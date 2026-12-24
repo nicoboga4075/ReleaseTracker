@@ -93,7 +93,16 @@ for (const t of tools) {
     $('failed').append(el('div', { className: 'note' }, icon('warning'), p));
   }
 }
-$('updated').textContent = `Updated on ${new Date(updated).toLocaleString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`;
+const updatedOn = `Updated on ${new Date(updated).toLocaleString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`;
+// While the app reads every tool again, the footer says so; the page then reloads, or keeps its news when nothing could be read
+function showUpdating(isUpdating) {
+  const text = isUpdating ? 'Updating the news\u2026' : updatedOn;
+  const { parentElement } = $('updated');
+  if ($('updated').textContent !== text) $('updated').textContent = text;
+  parentElement.classList.toggle('updating', isUpdating);
+  parentElement.querySelector('use').setAttribute('href', isUpdating ? '#i-arrow_reset' : '#i-checkmark');
+}
+showUpdating(false);
 
 function matches(e, except) {
   return (except === 'tool' || !state.tool.size || toolsOf(e).some((id) => state.tool.has(id)))
@@ -724,6 +733,7 @@ let stopped = false;
 function showStopped() {
   if (stopped) return;
   stopped = true;
+  showUpdating(false);
   if ($('manager').open) $('manager').close();
   $('manage').hidden = true;
   const text = el('p', { textContent: 'The app is stopped. The news stay readable here; this page reloads by itself when you double-click Release Tracker on the Desktop.' });
@@ -744,6 +754,7 @@ function watchApp() {
       $('stop').hidden = false;
     }
     built = message.built;
+    showUpdating(Boolean(message.updating));
   };
   // The browser tries again every second: the message shows until the app answers
   source.onerror = () => { if (built !== null) showStopped(); };

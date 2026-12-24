@@ -27,8 +27,23 @@ const INDEX = join(DIST, 'index.html');
 const WAIT = 2500;
 
 // Rebuilds the page; only the tools of `only` are read again, the others come from the last build;
-// without `only`, every tool is read again. Started without a window, the app must not open one for the build
-function build(only) {
+// without `only`, every tool is read again, and the pages open say so. Started without a window, the app must not open one for the build
+let updating = false;
+async function build(only) {
+  if (only) return runBuild(only);
+  await sayUpdating(true);
+  try {
+    return await runBuild();
+  } finally {
+    await sayUpdating(false);
+  }
+}
+async function sayUpdating(value) {
+  updating = value;
+  const built = await builtAt().catch(() => 0);
+  for (const page of pages) tell(page, { built, updating });
+}
+function runBuild(only) {
   const args = only ? ['build.mjs', `--only=${only.join(',')}`] : ['build.mjs'];
   return new Promise((resolve) => {
     execFile(process.execPath, args, { cwd: ROOT, timeout: 300_000, windowsHide: true }, (error, stdout, stderr) => resolve({ error, log: `${stdout}${stderr}` }));
@@ -282,7 +297,7 @@ async function events(req, res) {
   res.write('retry: 1000\n\n');
   pages.add(res);
   req.on('close', () => pages.delete(res));
-  tell(res, { built: await builtAt() });
+  tell(res, { built: await builtAt(), updating });
 }
 
 // Started again while it runs: the pages open reload, instead of a new tab
@@ -422,7 +437,7 @@ if (await runsOn(wanted)) {
   console.log(`Release Tracker: ${address()}  (Ctrl+C, close this window or Stop the app in the page to stop)`);
   // The page built again (a tool added, node build.mjs): the pages reload
   watchFile(INDEX, { interval: 1000 }, (now, before) => {
-    if (now.mtimeMs !== before.mtimeMs) for (const page of pages) tell(page, { built: now.mtimeMs });
+    if (now.mtimeMs !== before.mtimeMs) for (const page of pages) tell(page, { built: now.mtimeMs, updating });
   });
   // A page left open finds the app again and reloads: no new tab then
   setTimeout(() => pages.size || openPage(), WAIT);
