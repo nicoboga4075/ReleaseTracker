@@ -107,6 +107,39 @@ export function productsInNews(list, tool) {
   return products;
 }
 
+// The products and features that a title of the tool says are over: "Dispatch in Claude Cowork is now retired", "Retiring Atlas",
+// "Retiring group chats in ChatGPT", or under another name: "Workbench is now Playground".
+// (renamed: the product under its new name). A model has a number. The day given in the summary counts ("scheduled to stop working on August 9, 2026"): until then, it is still there
+export function retiredIn(list, tool, now = new Date()) {
+  const own = tool.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
+  // DALL·E GPT, Advanced and Standard Voice
+  const part = String.raw`\p{Lu}[\p{L}\p{N}·]*`;
+  const words = `${part}(?: (?:and )?${part}){0,3}`;
+  const where = `(?: (?:in|from) ${own}(?: ${WORD}){0,2})`;
+  const over = '(?:retired|discontinued|sunset)';
+  const told = [
+    new RegExp(`^(${words})${where}? (?:(?:is|are|has been|have been) (?:now )?)?${over}${where}?[.!]?$`, 'u'),
+    new RegExp(`^(${words}) is now (?:generally available as )?(${words})[.!]?$`, 'u'),
+  ];
+  const shown = new RegExp(String.raw`^(?:Retiring|Sunsetting|Discontinuing) (?:the )?(?:(${words})${where}?|(\p{Ll}+(?: \p{Ll}+){0,2})${where})[.!]?$`, 'u');
+  const fullName = (word) => (word === tool || word.startsWith(`${tool} `) ? word : `${tool} ${word}`);
+  const found = new Map();
+  for (const e of list) {
+    const title = plain(e.title);
+    const isOver = told.map((t) => t.exec(title)).find(Boolean);
+    const announced = shown.exec(title);
+    const word = isOver?.[1] ?? announced?.[1] ?? announced?.[2];
+    if (!word || /\d/.test(word)) continue;
+    const days = isOver ? [] : [...(e.summary ?? '').matchAll(/(?:January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}, \d{4}/g)].map(([day]) => Date.parse(`${day} UTC`));
+    if (Math.max(Date.parse(e.date), ...days) > now) continue;
+    const full = fullName(word);
+    const news = { date: e.date, url: e.url, title: e.title };
+    const renamed = isOver?.[2] && isOver[2] !== tool && !/\d/.test(isOver[2]) ? { name: fullName(isOver[2]), ...news } : undefined;
+    if (word !== tool && !found.has(full)) found.set(full, { name: full, ...news, retired: true, renamed });
+  }
+  return [...found.values()];
+}
+
 // In the press, for a tool whose own news does not present its assistant: the articles that Bing News finds
 // in French and in English are read, and two sites must give the same name as an agent of the tool
 const SEARCHES = [['assistant IA', 'fr-FR'], ['AI assistant', 'en-US'], ['AI agent', 'en-US']];

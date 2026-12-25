@@ -4,7 +4,7 @@
 // (dist/data.json), as the app does after a tool is added or removed.
 import { existsSync } from 'node:fs';
 import { cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
-import { agentsInNews, agentsInPress, productsInNews } from './agents-lib.mjs';
+import { agentsInNews, agentsInPress, productsInNews, retiredIn } from './agents-lib.mjs';
 import { coinsOf, companyOf, lowerWords, oneOf, priceOf, search } from './company-lib.mjs';
 import { articlesOf, catalogOf, hasDomain, productsOfSite, productsOfWikipedia, siteOfProduct } from './site-lib.mjs';
 import { readTools } from './tools-lib.mjs';
@@ -864,7 +864,15 @@ function agentsOf({ id, name: toolName, sources, agents = [] }, { press, company
     if (!last) return product;
     return { name, date: last.date, url: last.url, title: last.title, released: releasedOn(name, all) };
   }).filter(Boolean);
-  return [...inNews, ...inPress].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
+  // A retired product stays in the list, unless it came out again since: Atlas is ChatGPT Atlas
+  const over = retiredIn(entries.filter((e) => e.tool === id && !['article', 'upcoming'].includes(e.type) && e.date >= since), toolName, now);
+  const bare = (name) => signless(name.startsWith(`${toolName} `) ? name.slice(toolName.length + 1) : name);
+  const isSame = (a, b) => bare(a.name) === bare(b.name);
+  const present = [...inNews, ...inPress];
+  const retired = over.filter((r) => !present.some((a) => isSame(a, r) && a.released > r.date)).map(({ renamed, ...r }) => r);
+  // Workbench is now Playground: the new name is in the list too
+  for (const { renamed } of over) if (renamed && ![...present, ...over].some((a) => isSame(a, renamed))) present.push(renamed);
+  return [...present.filter((a) => !retired.some((r) => isSame(a, r))), ...retired].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
 }
 // Azure, on a site of Microsoft: the press about it names the models of others (MAI Code 2, Windows 11)
 const isProduct = ({ name, site }, company) => Boolean(site && company && company.name !== name && hasDomain(site, company.name));

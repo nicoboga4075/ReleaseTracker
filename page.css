@@ -167,6 +167,8 @@ main { min-width: 0; padding: 16px 24px 40px 28px; }
 .new svg.i { width: 13px; height: 13px; }
 .day h3 .new { margin-right: 8px; vertical-align: 1px; }
 .who .new { margin-left: auto; }
+.chip.retired { color: inherit; }
+.chip.retired svg.i { color: #FF6B6B; stroke: currentColor; stroke-width: 1; }
 .chip:hover { background: var(--hover); }
 /* Companies: one card per company, with its share, its CEO and its news */
 #companies-view > p { color: var(--muted); }

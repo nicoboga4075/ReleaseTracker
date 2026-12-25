@@ -227,12 +227,13 @@ const KINDS = { models: ['Newest model', 'Other models'], releases: ['Newest ver
 // An agent or product out in the last 7 days
 const isNewAgent = (a) => Boolean(a.released && isWithin(a.released, 7));
 // An agent has no version: its link opens the last piece of news that names it
-const agentChip = (a) => el('a', { href: a.url, target: '_blank', rel: 'noopener', className: 'chip', title: a.date ? `${format(a.date, { day: 'numeric', month: 'short', year: 'numeric' })}: ${a.title}` : 'Open its page' }, ...(isNewAgent(a) ? [icon('flash')] : []), a.name);
+const agentChip = (a) => el('a', { href: a.url, target: '_blank', rel: 'noopener', className: a.retired ? 'chip retired' : 'chip', title: a.date ? `${format(a.date, { day: 'numeric', month: 'short', year: 'numeric' })}: ${a.title}` : 'Open its page' }, ...(isNewAgent(a) ? [icon('flash')] : []), ...(a.retired ? [icon('dismiss')] : []), a.name);
 function modelCard(t) {
   const v = t.versions;
   const card = el('li', { className: `t-${t.id}` }, el('div', { className: 'who' }, logo(t), el('span', { textContent: t.name }), ...(v?.latest && isWithin(v.latest.date, 7) ? [newBadge('Out in the last 7 days')] : [])));
-  // The new ones first, the others stay in the order of their last news
-  const agents = [...(t.agents ?? [])].sort((a, b) => isNewAgent(b) - isNewAgent(a));
+  // The new ones first and the retired ones last, the others stay in the order of their last news
+  const rank = (a) => (a.retired ? 2 : Number(!isNewAgent(a)));
+  const agents = [...(t.agents ?? [])].sort((a, b) => rank(a) - rank(b));
   if (v?.latest) card.append(el('h3', {}, away(v.latest)), el('p', { className: 'when', textContent: `${KINDS[v.kind][0]}. ${outOn(v.latest)}` }));
   else if (!agents.length) card.append(el('p', { className: 'when', textContent: 'No model, agent or version found in its news yet.' }));
   const rows = [];

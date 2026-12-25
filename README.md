@@ -42,6 +42,7 @@ The release notes and articles, day by day.
 The newest model or version of each tool, with its agents and products.
 
 - **New**, or a flash on the smaller names, marks those out in the last 7 days, the agents and products too (Claude Sheets, out of beta), which then come first.
+- A red cross marks the agents, products and features retired or renamed in the last 6 months, as the titles of the release notes say (Claude Dispatch, ChatGPT Atlas, Claude Workbench, now Playground). They come last.
 - Beside the newest one: the other recent models, the other lines still maintained (Python 3.14, .NET 10, Node.js 24) and the next preview.
 - The agents, assistants and products of a tool (Claude Code, Codex, Gemini Spark) are under its models. Each has a link to the last piece of news that names it, when there is one in the last 6 months. One that no news names yet can be written in **More options**: when it has its own site, signed by the company, it is found and linked (Lauria, of Legal2Digital).
 
