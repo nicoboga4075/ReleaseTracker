@@ -828,6 +828,16 @@ function releasedOn(name, list) {
   return first && Date.parse(first.date) - Date.parse(start.date) > 30 * 864e5 ? first.date : undefined;
 }
 const isCoins = (company) => Boolean(company?.isCoin || company?.coins);
+// A changelog of several products names each of them: EthnoForms v11/05/2026
+function withChangelog(list, sources, news) {
+  const products = [...list];
+  if (!sources.some((s) => s.type === 'wordpress-changelog')) return products;
+  for (const e of news.filter((o) => o.type !== 'article')) {
+    const product = e.title.replace(/ v[\d./]+$/, '');
+    if (!products.some((p) => signless(p.name) === signless(product))) products.push({ name: product, url: e.url });
+  }
+  return products;
+}
 function agentsOf({ id, name: toolName, sources, agents = [] }, { press, company, products: { list = [] } = {} }) {
   // Bitcoin Price is not a product
   if (isCoins(company)) return [];
@@ -835,12 +845,7 @@ function agentsOf({ id, name: toolName, sources, agents = [] }, { press, company
   // A repository ("Skills for Claude Code") is about an agent, and does not bring it out
   const all = entries.filter((e) => (e.tool === id || e.also?.includes(id)) && e.type !== 'retired' && !e.title.startsWith(ON_GITHUB));
   const own = all.filter((e) => e.date >= since);
-  // A changelog of several products names each of them: EthnoForms v11/05/2026
-  const products = [...list];
-  for (const e of sources.some((s) => s.type === 'wordpress-changelog') ? all.filter((o) => o.type !== 'article') : []) {
-    const product = e.title.replace(/ v[\d./]+$/, '');
-    if (!products.some((p) => signless(p.name) === signless(product))) products.push({ name: product, url: e.url });
-  }
+  const products = withChangelog(list, sources, all);
   const isNote = (e) => !['article', 'upcoming'].includes(e.type);
   const names = [...new Set([...agents, ...products.map((p) => p.name)])];
   // ChatGPT Dots is Dots, already given
