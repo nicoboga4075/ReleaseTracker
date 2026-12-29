@@ -143,6 +143,108 @@ function thumb(address) {
   img.onerror = () => img.replaceWith(rocket());
   return img;
 }
+function newsRow(e) {
+  const [id, name, glyph] = typeById[e.type] ?? typeById.article;
+  const images = toolsOf(e).map((toolId, i) => {
+    // A saved piece of news can be about a tool no longer followed: it keeps its name
+    const tool = byId[toolId] ?? { id: toolId, name: e.names?.[i] || toolId };
+    const image = logo(tool);
+    if (image.tagName === 'IMG') image.alt = tool.name;
+    else image.setAttribute('aria-label', tool.name);
+    image.title = tool.name;
+    return image;
+  });
+  const image = images.length > 1 ? el('span', { className: 'logos' }, ...images) : images[0];
+  // An article names its site (testingcatalog.com, newsia.fr) and the minutes it takes to read
+  const site = ['article', 'upcoming'].includes(e.type) ? e.site || new URL(e.url).hostname.replace(/^www\./, '') : '';
+  const details = [site && el('small', { textContent: site, title: site }), e.read && el('small', { textContent: `${e.read} min read` })].filter(Boolean);
+  const label = details.length ? el('span', {}, name, ...details) : name;
+  const row = el('li', { className: `t-${e.tool}` }, image, el('h3', {}, ...(isWithin(e.date, 1) ? [newBadge('Out today or yesterday')] : []), el('a', { href: e.url, target: '_blank', rel: 'noopener', textContent: e.title })), el('span', { className: `tag ${id}` }, icon(glyph), label));
+  const share = el('button', { type: 'button', className: 'share', title: 'Share' }, icon('share'));
+  share.setAttribute('aria-label', `Share: ${e.title}`);
+  share.onclick = () => openShare(share, e);
+  row.append(thumb(e.image), saveButton(e), share);
+  if (e.summary) row.append(el('p', { textContent: e.summary }));
+  return row;
+}
+// The news under their day
+function dayList(list) {
+  const days = new Map();
+  for (const e of list) days.set(e.date, [...(days.get(e.date) ?? []), e]);
+  return [...days].map(([date, news]) => el('section', { className: 'day' },
+    el('h2', {}, format(date, { day: 'numeric', month: 'short', ...(date.slice(0, 4) !== updated.slice(0, 4) && { year: 'numeric' }) }), el('small', { textContent: format(date, { weekday: 'long' }) })),
+    el('ul', {}, ...news.map(newsRow))));
+}
+// The news saved for later: the app keeps them whole in saved.json, for every browser and whatever its port
+const saved = new Map();
+const keyOf = (e) => `${e.url} ${e.title}`;
+function paintSave(button) {
+  const isSaved = saved.has(button.dataset.key);
+  const text = isSaved ? 'Unsave' : 'Save for later';
+  button.classList.toggle('saved', isSaved);
+  button.setAttribute('aria-label', `${text}: ${button.dataset.title}`);
+  // Once shown, a tooltip is in data-tip and no longer in the title
+  if (button.dataset.tip) {
+    button.dataset.tip = text;
+    button.setAttribute('aria-description', text);
+  } else button.title = text;
+  button.querySelector('use').setAttribute('href', isSaved ? '#i-bookmark_filled' : '#i-bookmark');
+}
+function showSavedState() {
+  $('saved-count').textContent = saved.size || '';
+  for (const button of document.querySelectorAll('.save')) paintSave(button);
+}
+function saveButton(e) {
+  const button = el('button', { type: 'button', className: 'save' }, icon('bookmark'));
+  button.dataset.key = keyOf(e);
+  button.dataset.title = e.title;
+  button.onclick = () => toggleSaved(button, e);
+  paintSave(button);
+  return button;
+}
+// On the Saved page, a piece of news taken out stays in view until the list is shown again: a second click keeps it
+async function toggleSaved(button, e) {
+  // One request at a time for each piece of news
+  if (button.getAttribute('aria-busy') === 'true') return;
+  const key = keyOf(e);
+  const isSaved = saved.has(key);
+  const { tool, also, type, date, title, url, summary, site, image, read } = e;
+  const names = toolsOf(e).map((id, i) => byId[id]?.name ?? e.names?.[i] ?? id);
+  const entry = { tool, also, names, type, date, title, url, summary, site, image, read };
+  button.setAttribute('aria-busy', 'true');
+  try {
+    await ask(isSaved ? 'DELETE' : 'PUT', '/api/saved', isSaved ? { url, title } : entry);
+    if (isSaved) saved.delete(key);
+    else saved.set(key, entry);
+    $('save-failed')?.remove();
+    showSavedState();
+  } catch {
+    if (!$('save-failed')) $('failed').append(el('div', { className: 'note', id: 'save-failed', role: 'alert' }, icon('warning'), el('p', { textContent: 'The saved news could not be changed: check that the app still runs, then try again.' })));
+    $('save-failed').scrollIntoView({ block: 'nearest' });
+  } finally {
+    button.removeAttribute('aria-busy');
+  }
+}
+// The tools chosen on the left, or all of them; the period and the search of the News page do not hide any
+function showSaved() {
+  const list = [...saved.values()].filter((e) => !state.tool.size || toolsOf(e).some((id) => state.tool.has(id))).sort((a, b) => b.date.localeCompare(a.date));
+  $('saved-list').replaceChildren(...dayList(list));
+  $('no-saved').hidden = list.length > 0;
+  $('no-saved').textContent = saved.size ? 'Nothing is saved for the tools chosen.' : 'Nothing is saved yet: click the bookmark at the end of a piece of news.';
+}
+// Read at the start, and when the page comes back in view: another tab may have changed them
+async function readSaved() {
+  if (document.hidden) return;
+  const answer = await ask('GET', '/api/saved').catch(() => null);
+  if (!answer) return;
+  const news = new Map(answer.saved.map((e) => [keyOf(e), e]));
+  if (news.size === saved.size && [...news.keys()].every((key) => saved.has(key))) return;
+  saved.clear();
+  for (const [key, e] of news) saved.set(key, e);
+  showSavedState();
+  showSaved();
+}
+document.addEventListener('visibilitychange', readSaved);
 function show(keep) {
   if (!keep) state.shown = STEP;
   const found = entries.filter((e) => matches(e));
@@ -151,35 +253,7 @@ function show(keep) {
     const mine = (e) => (p.group === 'tool' ? toolsOf(e).includes(p.id) : e.type === p.id);
     p.n.textContent = entries.filter((e) => mine(e) && matches(e, p.group)).length;
   }
-  const days = new Map();
-  for (const e of found.slice(0, state.shown)) {
-    if (!days.has(e.date)) days.set(e.date, []);
-    days.get(e.date).push(e);
-  }
-  $('list').replaceChildren(...[...days].map(([date, list]) => el('section', { className: 'day' },
-    el('h2', {}, format(date, { day: 'numeric', month: 'short', ...(date.slice(0, 4) !== updated.slice(0, 4) && { year: 'numeric' }) }), el('small', { textContent: format(date, { weekday: 'long' }) })),
-    el('ul', {}, ...list.map((e) => {
-      const [id, name, glyph] = typeById[e.type];
-      const images = toolsOf(e).map((id) => {
-        const image = logo(byId[id]);
-        if (image.tagName === 'IMG') image.alt = byId[id].name;
-        else image.setAttribute('aria-label', byId[id].name);
-        image.title = byId[id].name;
-        return image;
-      });
-      const image = images.length > 1 ? el('span', { className: 'logos' }, ...images) : images[0];
-      // An article names its site (testingcatalog.com, newsia.fr) and the minutes it takes to read
-      const site = ['article', 'upcoming'].includes(e.type) ? e.site || new URL(e.url).hostname.replace(/^www\./, '') : '';
-      const details = [site && el('small', { textContent: site, title: site }), e.read && el('small', { textContent: `${e.read} min read` })].filter(Boolean);
-      const label = details.length ? el('span', {}, name, ...details) : name;
-      const row = el('li', { className: `t-${e.tool}` }, image, el('h3', {}, ...(isWithin(e.date, 1) ? [newBadge('Out today or yesterday')] : []), el('a', { href: e.url, target: '_blank', rel: 'noopener', textContent: e.title })), el('span', { className: `tag ${id}` }, icon(glyph), label));
-      const share = el('button', { type: 'button', className: 'share', title: 'Share' }, icon('share'));
-      share.setAttribute('aria-label', `Share: ${e.title}`);
-      share.onclick = () => openShare(share, e);
-      row.append(thumb(e.image), share);
-      if (e.summary) row.append(el('p', { textContent: e.summary }));
-      return row;
-    })))));
+  $('list').replaceChildren(...dayList(found.slice(0, state.shown)));
   drawBars(found);
   $('count').textContent = `${found.length} of ${entries.length} pieces of news`;
   $('more').hidden = found.length <= state.shown;
@@ -188,6 +262,7 @@ function show(keep) {
   $('clear').disabled = !(state.tool.size || state.type.size || state.words.length || state.days !== ALL);
   showModels();
   showCompanies();
+  showSaved();
 }
 // The ways to share a piece of news: always its own address, that of its source
 function openShare(button, { title, url }) {
@@ -348,9 +423,11 @@ async function readPrices() {
 }
 setInterval(readPrices, 60_000);
 document.addEventListener('visibilitychange', readPrices);
-// The page shown comes from the address (#models, #companies), so that a reload keeps it
+// The page shown comes from the address (#saved, #models, #companies), so that a reload keeps it
 function showView() {
-  const shown = ['#models', '#companies'].includes(location.hash) ? location.hash : '#news';
+  const shown = ['#saved', '#models', '#companies'].includes(location.hash) ? location.hash : '#news';
+  $('saved-view').hidden = shown !== '#saved';
+  if (shown === '#saved') showSaved();
   $('models-view').hidden = shown !== '#models';
   $('companies-view').hidden = shown !== '#companies';
   for (const id of ['news-view', 'types', 'types-title']) $(id).hidden = shown !== '#news';
@@ -840,4 +917,7 @@ $('more').onclick = () => { state.shown += STEP; show(true); };
 show();
 showView();
 
-if (location.protocol !== 'file:') watchApp();
+if (location.protocol !== 'file:') {
+  watchApp();
+  void readSaved();
+}

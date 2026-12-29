@@ -34,6 +34,7 @@
 <main>
   <nav class="views" aria-label="Pages">
     <a href="#news"><svg class="i" aria-hidden="true"><use href="#i-news"/></svg>News</a>
+    <a href="#saved"><svg class="i" aria-hidden="true"><use href="#i-bookmark"/></svg>Saved<span id="saved-count" class="n"></span></a>
     <a href="#models"><svg class="i" aria-hidden="true"><use href="#i-bot"/></svg>Models, agents and versions</a>
     <a href="#companies"><svg class="i" aria-hidden="true"><use href="#i-building"/></svg>Companies</a>
   </nav>
@@ -46,6 +47,11 @@
     <p>The company behind each tool: the price of its share, with its lowest and highest, its CEO, its acquisitions and its listing on the stock market. The news of the last 6 months (18 for the acquisitions) is chosen by its titles: open it to check. Prices via <a href="https://finance.yahoo.com">Yahoo Finance</a>, CEOs via <a href="https://www.wikidata.org">Wikidata</a> and the <a href="https://annuaire-entreprises.data.gouv.fr">French register of companies</a>, news via <a href="https://news.google.com">Google News</a>.</p>
     <ul id="company-cards"></ul>
     <p id="no-company" hidden>No company is known for the tools chosen.</p>
+  </section>
+  <section id="saved-view" aria-label="Saved" hidden>
+    <p>The news kept to read later, on this computer. Click the bookmark of one again to take it out.</p>
+    <div id="saved-list"></div>
+    <p id="no-saved" class="note" hidden></p>
   </section>
   <div id="news-view">
   <div class="tools">

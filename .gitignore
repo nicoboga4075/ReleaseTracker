@@ -2,3 +2,5 @@ dist/
 node_modules/
 .port
 tools.local.json
+saved.json
+saved.json.tmp

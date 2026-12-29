@@ -34,8 +34,16 @@ The release notes and articles, day by day.
 - **Find a tool**, above the list on the left, shortens it as you type: the name of a tool or of its company (Anthropic for Claude). The tools already chosen stay in view.
 - **Coming soon** keeps the articles of TestingCatalog and NewsIA about what a company prepares or tests.
 - **Share**, at the end of each piece of news, copies its link or sends it by email, on LinkedIn or with another app.
+- **The bookmark**, beside Share, saves a piece of news for later (see **Saved**).
 - **New on GitHub** announces the new projects of Anthropic, OpenAI, Google Gemini and Microsoft on GitHub that have at least 1,000 stars (Rattle, the language of Anthropic), as some come out without an article.
 - Each article names its site, and the footer credits Feedly, TestingCatalog and NewsIA.
+
+### Saved
+
+The news saved with their bookmark, to read later. The tools chosen on the left filter them; the period and the search of the News page do not.
+
+- A second click on the bookmark takes one out. On this page, it stays in view until the list is shown again, to take back a wrong click.
+- They are kept whole in `saved.json`, on this computer (Git ignores it): they stay when the source no longer lists them, or when their tool is removed.
 
 ### Models, agents and versions
 

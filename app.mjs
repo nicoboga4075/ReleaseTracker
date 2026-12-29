@@ -8,6 +8,7 @@ import { createServer } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { nameCompany, namesLike, priceOf } from './company-lib.mjs';
+import { cleaned, readSaved, saveEntry, unsaveEntry } from './saved-lib.mjs';
 import { discover, iconOf, iconOfCompany } from './site-lib.mjs';
 import { asideTools, complete, editTool, fieldsOf, forgetTool, isBare, makeTool, pressSource, readTools, removedTools, removeTool, restoreTool, sameCompany, saveTools } from './tools-lib.mjs';
 
@@ -312,6 +313,22 @@ async function listTools(res, tools) {
   return send(res, 200, { tools: tools.map(fieldsOf), removed });
 }
 
+// The news saved for later: they do not change the page, so an update under way does not refuse them
+async function savedNews(req, res) {
+  if (req.method === 'GET') return send(res, 200, { saved: await readSaved() });
+  const act = { PUT: saveEntry, DELETE: unsaveEntry }[req.method];
+  if (!act) return send(res, 404, { error: 'Unknown request.' });
+  let entry;
+  try {
+    entry = await readBody(req);
+    if (req.method === 'PUT') entry = cleaned(entry);
+  } catch (error) {
+    return send(res, 400, { error: error.message });
+  }
+  await act(entry);
+  return send(res, 200, { saved: req.method === 'PUT' });
+}
+
 const SEARCHES = { feeds: searchFeeds, names: searchNames, icon: searchIcon };
 async function api(req, res) {
   if (req.method !== 'GET' && !fromPage(req)) return send(res, 403, { error: 'Only the Release Tracker page can change the tools.' });
@@ -319,6 +336,7 @@ async function api(req, res) {
   if (req.method === 'GET' && req.url === '/api/prices') return send(res, 200, { prices: await readPrices() });
   if (req.method === 'GET' && req.url === '/api/events') return events(req, res);
   if (req.method === 'POST' && req.url === '/api/show') return showPages(res);
+  if (req.url === '/api/saved') return savedNews(req, res);
   const search = req.method === 'GET' && /^\/api\/(feeds|names|icon)\?q=([^&]{1,200})$/.exec(req.url);
   if (search) return SEARCHES[search[1]](res, search[2]);
   const tools = await readTools();
@@ -388,7 +406,7 @@ const listen = (wanted) => new Promise((resolve, reject) => {
 });
 
 // The files of the app itself: build.mjs and the page (page.html, page.css, page.js) are read again at each build, these only when the app starts
-const CODE = ['app.mjs', 'company-lib.mjs', 'site-lib.mjs', 'tools-lib.mjs'].map((name) => join(ROOT, name));
+const CODE = ['app.mjs', 'company-lib.mjs', 'saved-lib.mjs', 'site-lib.mjs', 'tools-lib.mjs'].map((name) => join(ROOT, name));
 const isValid = (path) => new Promise((resolve) => {
   execFile(process.execPath, ['--check', path], { windowsHide: true }, (error) => resolve(!error));
 });

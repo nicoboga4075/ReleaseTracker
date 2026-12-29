@@ -200,6 +200,12 @@ main { min-width: 0; padding: 16px 24px 40px 28px; }
 #company-cards ul a { display: block; font-size: 14px; line-height: 1.4; text-decoration: none; overflow-wrap: anywhere; }
 #company-cards ul a:hover { text-decoration: underline; }
 #company-cards ul small { font-size: 12px; color: var(--muted); }
+/* Saved: the news kept to read later, in the rows of the News page */
+#saved-view > p:first-child { color: var(--muted); }
+/* A tool no longer followed has no color of its own */
+#saved-list { --tool: var(--muted); }
+.views .n { font-size: 12px; color: var(--muted); }
+.views .n:empty { display: none; }
 .tools { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .search { flex: 1 1 260px; display: flex; align-items: center; gap: 10px; height: 42px; padding: 0 14px; background: var(--side); border: 1.5px solid var(--line); border-radius: 4px; }
 .search:focus-within { border-color: var(--signal); }
@@ -229,7 +235,7 @@ a { color: inherit; }
 .day h2 { position: sticky; top: 16px; align-self: start; font-size: 18px; line-height: 1.3; font-weight: 600; }
 .day h2 small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
 .day ul { list-style: none; margin: 0; padding: 0; background: var(--card); border-radius: 8px; overflow: hidden; }
-.day li { position: relative; display: grid; grid-template-columns: 28px 1fr auto auto auto; gap: 2px 0; padding: 13px 18px; box-shadow: inset 4px 0 var(--tool); }
+.day li { position: relative; display: grid; grid-template-columns: 28px 1fr auto auto auto auto; gap: 2px 0; padding: 13px 18px; box-shadow: inset 4px 0 var(--tool); }
 .day li + li { border-top: 1px solid var(--button); }
 .day li:hover { background: var(--button); }
 .day img { width: 28px; height: 28px; grid-row: 1 / span 2; align-self: center; }
@@ -254,10 +260,13 @@ a { color: inherit; }
 .day .thumb.default svg { width: 40px; height: 40px; fill: var(--deep); }
 @media (max-width: 760px) { .day .thumb.default { display: none; } }
 #more { margin: 28px auto 0; display: flex; }
-/* The link of a piece of news covers its row: Share stays above it */
-.share { position: relative; grid-column: 5; grid-row: 1 / span 2; align-self: center; display: grid; place-items: center; width: 36px; height: 36px; margin-left: 8px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
-.share:hover { background: var(--hover); color: var(--text); }
-.share svg { width: 18px; height: 18px; }
+/* The link of a piece of news covers its row: Save and Share stay above it */
+.share, .save { position: relative; grid-column: 6; grid-row: 1 / span 2; align-self: center; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
+.save { grid-column: 5; margin-left: 8px; }
+.save.saved { color: var(--new); }
+.share:hover, .save:hover { background: var(--hover); }
+.share:hover, .save:not(.saved):hover { color: var(--text); }
+.share svg, .save svg { width: 18px; height: 18px; }
 #share { position: absolute; inset: auto; margin: 0; width: 210px; padding: 6px; border: 1px solid #3A4560; border-radius: 10px; background: var(--deep); color: var(--text); box-shadow: 0 8px 24px rgb(5 8 15 / 55%); }
 #share :is(a, button) { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border: 0; border-radius: 6px; background: none; color: inherit; font: 500 13.5px/1.4 Poppins, "Segoe UI", sans-serif; text-align: left; text-decoration: none; cursor: pointer; }
 #share :is(a, button):hover { background: var(--button); }
@@ -290,11 +299,12 @@ footer svg.i { width: 16px; height: 16px; }
   .pick[aria-pressed=true] { border-color: var(--pop); }
   .pick small { display: none; } .pick img { width: 20px; height: 20px; }
   main { padding: 16px 16px 32px; }
+  .views { flex-wrap: wrap; }
   .period { width: 100%; } .period svg { display: none; } .period label { flex: 1; text-align: center; } .period span { padding: 10px 2px; font-size: 13px; }
   .day { grid-template-columns: minmax(0, 1fr); gap: 8px; } .day h2 { position: static; } .day h2 small { display: inline; margin-left: 8px; }
   .day li { grid-template-columns: 28px minmax(0, 1fr); gap: 2px 14px; padding: 13px 14px; }
   .day h3, .day p, .tag, .day .thumb { margin-left: 0; } .day h3 { grid-column: 2; }
   .day img, .day .initial, .day .logos { grid-row: 1; align-self: start; margin-top: 1px; }
-  .tag { grid-column: 2; grid-row: 3; align-self: center; } .share { grid-column: 2; grid-row: 3; justify-self: end; margin: 0 -8px 0 0; } .day p { grid-column: 2; align-self: start; }
+  .tag { grid-column: 2; grid-row: 3; align-self: center; } .share { grid-column: 2; grid-row: 3; justify-self: end; margin: 0 -8px 0 0; } .save { grid-column: 2; grid-row: 3; justify-self: end; margin: 0 28px 0 0; } .day p { grid-column: 2; align-self: start; }
   .day img.thumb { grid-column: 2; grid-row: 4; width: 100%; height: auto; aspect-ratio: 16 / 9; margin-top: 8px; }
 }
