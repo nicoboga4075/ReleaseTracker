@@ -313,11 +313,10 @@ async function listTools(res, tools) {
   return send(res, 200, { tools: tools.map(fieldsOf), removed });
 }
 
-// The news saved for later: they do not change the page, so an update under way does not refuse them
+// The news saved for later: read, saved or taken out
 async function savedNews(req, res) {
   if (req.method === 'GET') return send(res, 200, { saved: await readSaved() });
-  const act = { PUT: saveEntry, DELETE: unsaveEntry }[req.method];
-  if (!act) return send(res, 404, { error: 'Unknown request.' });
+  const act = req.method === 'PUT' ? saveEntry : unsaveEntry;
   let entry;
   try {
     entry = await readBody(req);
@@ -330,17 +329,24 @@ async function savedNews(req, res) {
 }
 
 const SEARCHES = { feeds: searchFeeds, names: searchNames, icon: searchIcon };
+// The requests that do not change the tools: an update under way does not refuse them
+const ANSWERS = {
+  'GET /api/status': async (req, res) => send(res, 200, { app: 'release-tracker', built: await builtAt() }),
+  'GET /api/prices': async (req, res) => send(res, 200, { prices: await readPrices() }),
+  'GET /api/events': events,
+  'GET /api/tools': async (req, res) => listTools(res, await readTools()),
+  'POST /api/show': (req, res) => showPages(res),
+  'GET /api/saved': savedNews,
+  'PUT /api/saved': savedNews,
+  'DELETE /api/saved': savedNews,
+};
 async function api(req, res) {
   if (req.method !== 'GET' && !fromPage(req)) return send(res, 403, { error: 'Only the Release Tracker page can change the tools.' });
-  if (req.method === 'GET' && req.url === '/api/status') return send(res, 200, { app: 'release-tracker', built: await builtAt() });
-  if (req.method === 'GET' && req.url === '/api/prices') return send(res, 200, { prices: await readPrices() });
-  if (req.method === 'GET' && req.url === '/api/events') return events(req, res);
-  if (req.method === 'POST' && req.url === '/api/show') return showPages(res);
-  if (req.url === '/api/saved') return savedNews(req, res);
+  const answer = ANSWERS[`${req.method} ${req.url}`];
+  if (answer) return answer(req, res);
   const search = req.method === 'GET' && /^\/api\/(feeds|names|icon)\?q=([^&]{1,200})$/.exec(req.url);
   if (search) return SEARCHES[search[1]](res, search[2]);
   const tools = await readTools();
-  if (req.method === 'GET' && req.url === '/api/tools') return listTools(res, tools);
   if (busy) return send(res, 409, { error: 'The page is being updated: try again in a moment.' });
   busy = true;
   try {
