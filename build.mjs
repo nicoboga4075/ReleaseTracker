@@ -656,6 +656,13 @@ function newestOf(models) {
   const outdated = (m) => models.some((o) => familyOf(o.name) === familyOf(m.name) && above(numberOf(o.name), numberOf(m.name)) > 0);
   return models.filter((m) => !outdated(m)).sort((a, b) => b.date.localeCompare(a.date));
 }
+// The model to show first: the highest number under the first word of the newest one, so that GPT-6.2 Cyber, out after
+// GPT-6.3 Astra, does not hide it. The others stay in the order of their dates, which also decides between equal numbers
+const brandOf = (name) => name.split(/[ -]/)[0];
+function leadFirst(models) {
+  const [lead] = models.filter((m) => brandOf(m.name) === brandOf(models[0].name)).sort((a, b) => above(numberOf(b.name), numberOf(a.name)));
+  return lead ? [lead, ...models.filter((m) => m !== lead)] : models;
+}
 
 // For a tool whose notes give neither a known model nor a release: the names with a number that its news announces,
 // "Introducing Kling 4.5 Preview", "Nano Banana 3 is now on Higgsfield". They can be the models of others that it offers
@@ -782,9 +789,9 @@ function versionsOf({ id, name, pressModels, products, company }, { models: hasM
   if (!hasModels) return releasesOf(own.filter((e) => ['update', 'security', 'beta'].includes(e.type)));
   const notes = own.filter((e) => e.type === 'model');
   // The articles can also name the models of others: only those of the families of its notes count (Gemini, GPT, Opus)
-  const families = new Set(modelsOf(notes).map((m) => m.name.split(/[ -]/)[0]));
-  const launches = own.filter((e) => e.type === 'article').map((e) => ({ ...e, title: (launchedIn(e).match(MODEL_NAME) ?? []).filter((n) => families.has(n.split(/[ -]/)[0])).join(', ') }));
-  const models = modelsOf([...notes, ...launches].sort((a, b) => b.date.localeCompare(a.date)));
+  const families = new Set(modelsOf(notes).map((m) => brandOf(m.name)));
+  const launches = own.filter((e) => e.type === 'article').map((e) => ({ ...e, title: (launchedIn(e).match(MODEL_NAME) ?? []).filter((n) => families.has(brandOf(n))).join(', ') }));
+  const models = leadFirst(modelsOf([...notes, ...launches].sort((a, b) => b.date.localeCompare(a.date))));
   const since = new Date(now - MODEL_DAYS * 864e5).toISOString().slice(0, 10);
   const show = ({ name, date, url }) => ({ name, date, url });
   if (models.length) return { kind: 'models', latest: show(models[0]), others: models.slice(1).filter((m) => m.seen >= since).map(show) };
@@ -793,7 +800,7 @@ function versionsOf({ id, name, pressModels, products, company }, { models: hasM
   const inNews = calledModels(own.filter((e) => e.date >= since && e.type !== 'retired'), name);
   // With those that the press names, for a tool whose feed was found from its name (Meta)
   const inPress = own.length && pressModels?.beside ? pressModels.models.filter((m) => m.date >= since && !inNews.some((o) => o.name === m.name)).map((m) => ({ ...m, seen: m.date })) : [];
-  const called = newestOf([...inNews, ...inPress]);
+  const called = leadFirst(newestOf([...inNews, ...inPress]));
   if (called.length) return { kind: 'models', latest: show(called[0]), others: called.slice(1).filter((m) => m.seen >= since).map(show), version: releases && { ...releases.latest, name: productName(releases, name) } };
   // A company with several products: the version says of which one it is
   if (releases && products?.list.length) return { ...releases, latest: { ...releases.latest, name: productName(releases, name) } };
