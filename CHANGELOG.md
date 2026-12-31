@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file. Dates are displayed in UTC.
 
+#### v1.3.0
+
+> 31 December 2026
+
+- ✨ Find a product with its company and its services (20 December 2026) [`8c59605`](https://github.com/nicoboga4075/ReleaseTracker/commit/8c596053d8af40845241455e7a6c300e382bb56e)
+- ✨ Show the new agents and products first (24 December 2026) [`906fc3c`](https://github.com/nicoboga4075/ReleaseTracker/commit/906fc3c38fb7da47791163cfcba8d4d2a9a0e78e)
+- 🚸 Say in the footer when the news are being updated (24 December 2026) [`58df4f8`](https://github.com/nicoboga4075/ReleaseTracker/commit/58df4f8c7b19c587a3952cce76222bfb1574b4e3)
+- ♿ Use an output element for the time of the last update (24 December 2026) [`7aa538b`](https://github.com/nicoboga4075/ReleaseTracker/commit/7aa538b38e07a84ac935ee842b41e231fa4096d5)
+- ✨ Mark the retired agents and products with a red cross (25 December 2026) [`5c2de0f`](https://github.com/nicoboga4075/ReleaseTracker/commit/5c2de0f67e89300f1e324b4b9175f630b59ce745)
+- ♻️ Read the products of a changelog in their own function (29 December 2026) [`e6562b4`](https://github.com/nicoboga4075/ReleaseTracker/commit/e6562b4b9f07bfea9456539a547ae55392694468)
+- ✨ Save a piece of news for later (29 December 2026) [`ffd7d1a`](https://github.com/nicoboga4075/ReleaseTracker/commit/ffd7d1ad857c54c3b534c4526be37ff7ab977cc5)
+- ♻️ Answer the simple requests of the page from a table (29 December 2026) [`0fea05b`](https://github.com/nicoboga4075/ReleaseTracker/commit/0fea05b5a0287492be2e25127ad76725e8c557fa)
+- 🐛 Show the model with the highest number first (31 December 2026) [`11bca99`](https://github.com/nicoboga4075/ReleaseTracker/commit/11bca99226b352dbea2cb8280b838dadf5e23dbf)
+
 #### v1.2.0
 
 > 20 December 2026
