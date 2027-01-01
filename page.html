@@ -32,8 +32,6 @@
   </div>
   <div id="tools" class="group"></div>
   <output id="no-tool" hidden>No tool has this name.</output>
-  <h2 id="types-title"><svg class="i" aria-hidden="true"><use href="#i-filter"/></svg>Kind of news</h2>
-  <div id="types" class="group"></div>
   </div>
 </aside>
 <main>
@@ -64,6 +62,7 @@
     <fieldset class="period" aria-label="Period"><svg class="i" aria-hidden="true"><use href="#i-calendar_ltr"/></svg><span id="periods" style="display:contents"></span></fieldset>
     <button id="clear" class="button" type="button" title="Show the news of every tool, kind and date"><svg class="i" aria-hidden="true"><use href="#i-arrow_reset"/></svg>Clear filters</button>
   </div>
+  <fieldset id="types" aria-label="Kind of news"></fieldset>
   <noscript><p class="note">This page needs JavaScript to show the list.</p></noscript>
   <div id="list"></div>
   <div id="empty" hidden><p>No release matches these filters.</p><button id="clear-empty" class="button" type="button"><svg class="i" aria-hidden="true"><use href="#i-arrow_reset"/></svg>Clear filters</button></div>

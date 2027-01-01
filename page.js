@@ -98,6 +98,10 @@ const pickers = [
     return p;
   }),
 ];
+// All the kinds together come first, with the number of news of the tools, the period and the search chosen
+const allKinds = el('button', { type: 'button', className: 'pick type', title: 'Show every kind of news' }, icon('filter'), el('strong', { textContent: 'All news' }), el('span', { className: 'n' }));
+allKinds.onclick = () => { state.type.clear(); show(); };
+$('types').append(allKinds);
 pickers.forEach((p) => $(p.group === 'tool' ? 'tools' : 'types').append(p.button));
 
 for (const [days, name] of PERIODS) {
@@ -269,8 +273,13 @@ function show(keep) {
   for (const p of pickers) {
     p.button.setAttribute(p.isOn, state[p.group].has(p.id));
     const mine = (e) => (p.group === 'tool' ? toolsOf(e).includes(p.id) : e.type === p.id);
-    p.n.textContent = entries.filter((e) => mine(e) && matches(e, p.group)).length;
+    const n = entries.filter((e) => mine(e) && matches(e, p.group)).length;
+    p.n.textContent = n;
+    // A kind without news keeps its place, so that the others do not move
+    if (p.group === 'type') p.button.disabled = !n && !state.type.has(p.id);
   }
+  allKinds.setAttribute('aria-pressed', String(!state.type.size));
+  allKinds.querySelector('.n').textContent = entries.filter((e) => matches(e, 'type')).length;
   paintTools();
   $('list').replaceChildren(...dayList(found.slice(0, state.shown)));
   drawBars(found);
@@ -505,12 +514,12 @@ function showView() {
   if (shown === '#saved') showSaved();
   $('models-view').hidden = shown !== '#models';
   $('companies-view').hidden = shown !== '#companies';
-  for (const id of ['news-view', 'types', 'types-title']) $(id).hidden = shown !== '#news';
+  $('news-view').hidden = shown !== '#news';
   for (const a of document.querySelectorAll('.views a')) a.setAttribute('aria-current', String(a.hash === shown && 'page'));
   fitTools();
   void readPrices();
 }
-// The list of tools leaves room for the kinds of news: too long for the window, it scrolls, with three tools in view at least
+// Too long for the window, the list of tools scrolls, with three tools in view at least
 const FEWEST = 3;
 function fitTools() {
   const list = $('tools');

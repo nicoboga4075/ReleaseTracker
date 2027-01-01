@@ -31,6 +31,7 @@ The release notes and articles, day by day.
 
 - **New**, with a flash, marks the news of today and yesterday.
 - Filter by tool, kind of news and period, or search.
+- **The kinds of news** are in a row above the list, each with its number of news for the tools, the period and the search chosen. **All news** gives the total and shows them all; several kinds can be chosen.
 - **Find a tool**, above the list on the left, shortens it as you type: the name of a tool or of its company (Anthropic for Claude). The tools already chosen stay in view.
 - **Tick one or several tools** on the left to see only their news; none ticked shows them all.
 - **The line above this list** says how many tools are selected. Its box selects all the tools in view, or none, the cross displays all news again, and the bin removes those selected: **My tools** opens and asks first.
@@ -96,7 +97,7 @@ Wikidata and the French register give the site, the SIREN and the SIRET without 
 
 ### The gear
 
-The gear next to **Tools** opens **My tools**, the list of all of them, with its own **Find a tool**. When this list is too long for the window, the one on the left scrolls, so that the kinds of news stay in view.
+The gear next to **Tools** opens **My tools**, the list of all of them, with its own **Find a tool**. When there are too many tools for the window, the list on the left scrolls.
 
 ![My tools: the numbers, the filters and the list, each tool with its company and its founders](docs/my-tools.png)
 

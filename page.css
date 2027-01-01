@@ -37,7 +37,6 @@ h1 { font-size: 38px; line-height: normal; font-weight: 700; color: #FFFFFF; whi
 aside { background: var(--side); }
 #filters { position: sticky; top: 0; max-height: calc(100vh - var(--footer, 37px)); padding: 18px 0 12px; overflow-y: auto; }
 aside h2 { display: flex; align-items: center; gap: 10px; padding: 0 14px 10px; font-size: 16px; font-weight: 600; }
-aside h2:not(:first-child) { margin-top: 26px; }
 .pick { display: grid; grid-template-columns: 28px 1fr auto; align-items: center; gap: 2px 10px; width: 100%; min-height: 40px; padding: 8px 14px 8px 12px; border: 0; border-left: 2px solid transparent; background: none; text-align: left; }
 .pick:hover { background: var(--card); }
 .pick:is([aria-pressed=true], [aria-checked=true]) { background: var(--button); border-left-color: var(--pop); }
@@ -53,6 +52,13 @@ img.web { border-radius: 6px; object-fit: cover; }
 .pick small { grid-column: 2 / -1; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pick .n { font-size: 12px; color: var(--muted); }
 .model { color: var(--sky); } .update { color: var(--update); } .article { color: var(--article); } .beta { color: var(--warn); } .security { color: var(--good); } .retired { color: var(--bad); } .upcoming { color: var(--soon); }
+/* The kinds of news, in a row above the list */
+#types { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; margin: 12px 0 0; padding: 0; border: 0; }
+.pick.type { display: inline-flex; flex: none; gap: 7px; width: auto; min-height: 34px; padding: 0 11px; border: 1.5px solid transparent; border-radius: 4px; background: var(--card); font-size: 13px; white-space: nowrap; }
+.pick.type:hover:enabled { background: var(--hover); }
+.pick.type[aria-pressed=true] { background: var(--button); border-color: var(--pop); }
+.pick.type:disabled { opacity: .45; cursor: default; }
+.pick.type svg { width: 18px; height: 18px; }
 .pick.type strong { color: var(--text); }
 /* The line above a list of tools: how many are selected, all or none, and what can be done with them */
 .bulk { display: flex; align-items: center; gap: 4px; min-height: 34px; font-size: 13px; color: var(--muted); }
@@ -342,9 +348,10 @@ footer svg.i { width: 16px; height: 16px; }
   .badge { width: 48px; height: 48px; } .badge svg { width: 28px; height: 28px; }
   h1 { font-size: 26px; }
   #filters { position: static; max-height: none; padding: 14px 16px; }
-  aside h2 { padding: 0 0 8px; } aside h2:not(:first-child) { margin-top: 14px; }
+  aside h2 { padding: 0 0 8px; }
   #filters .search { margin: 0 0 10px; } #no-tool { padding: 0; }
   .group { display: flex; flex-wrap: wrap; gap: 8px; }
+  #types { flex-wrap: nowrap; margin-right: -16px; padding: 2px 16px 6px 2px; overflow-x: auto; scrollbar-width: none; }
   #tools-bulk { padding: 0; }
   .pick { width: auto; display: inline-flex; gap: 8px; padding: 6px 12px; border: 1.5px solid transparent; border-radius: 4px; background: var(--card); }
   .pick:is([aria-pressed=true], [aria-checked=true]) { border-color: var(--pop); }
