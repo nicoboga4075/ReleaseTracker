@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file. Dates are displayed in UTC.
 
+#### v1.4.0
+
+> 1 January 2027
+
+- 🐛 Ask Wikidata again when it refuses in an answer that looks fine (1 January 2027) [`a9d0fbf`](https://github.com/nicoboga4075/ReleaseTracker/commit/a9d0fbf1ba0a646cd8f76bdb7e3a0728bdc9f21b)
+- ✨ Select several tools, and remove them at once (1 January 2027) [`7afd776`](https://github.com/nicoboga4075/ReleaseTracker/commit/7afd776c97713f7e88f6b31de980734f35aad097)
+- ✨ Count and filter my tools, with their company, its country and its founders (1 January 2027) [`21c645c`](https://github.com/nicoboga4075/ReleaseTracker/commit/21c645c5856a712d02c5292f7eaa61a59d0a197c)
+
 #### v1.3.0
 
 > 31 December 2026

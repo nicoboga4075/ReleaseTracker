@@ -2,7 +2,7 @@
 
 One page with the latest versions, release notes and articles of the tools I follow.
 
-![The page with the news of the tools, day by day](docs/screenshot.png)
+![The page with the news of the tools, day by day, and My tools in front of it](docs/screenshot.png)
 
 ## Build the page
 
@@ -97,6 +97,8 @@ Wikidata and the French register give the site, the SIREN and the SIRET without 
 ### The gear
 
 The gear next to **Tools** opens **My tools**, the list of all of them, with its own **Find a tool**. When this list is too long for the window, the one on the left scrolls, so that the kinds of news stay in view.
+
+![My tools: the numbers, the filters and the list, each tool with its company and its founders](docs/my-tools.png)
 
 - **The numbers** at the top give the total, then count the tools and the companies followed for themselves (Capgemini, Nvidia), which have no license and no price. Of the tools, they count those that are open source or proprietary, free, freemium or premium (paid, without a free version). A click on a number shows only its tools in the list, several can be combined (open source or proprietary, and free), and **Total** shows them all again. Three lists under the numbers also keep one continent, one country or one company (Microsoft, with .NET), among the tools of the numbers chosen: with **Companies**, the one behind a tool (Anthropic) is no longer offered, and the tooltip of this number names those that it leaves out. Nothing is guessed: `tools.json` gives the license and the price of its tools, and **More options** those of the others. The page names the tools that have none yet. In the list, a tool has its company beside its name, when there is one (Anthropic for Claude, Microsoft for .NET) and the year it was founded, and the flag of the country of this company, in Wikidata or the French register, named when the pointer rests on it, as on the Companies page. `"country"` in `tools.json` gives the country where the tool was created: when it is another one, both flags are shown, this one beside who created the tool, or else beside its name (the Netherlands for Guido van Rossum, and the United States for the Python Software Foundation), and the lists of countries and continents find the tool by each of them. The flags come from flagcdn.com, each one read once. Under its name are the CEO of its company and its founders, or who created the tool (Guido van Rossum for Python), as Wikidata knows them; a founder who is not a citizen of the country of the company has the flag of their own beside their name, when Wikidata knows it (Jack Clark, of Anthropic: the United Kingdom); the Companies page names the founders too, with the founding date (Wikidata, or else the year of the French register). In `tools.json`, `"creators": { "Claude Code": "Boris Cherny" }` names who created an agent or a product: it is shown by the question mark after the CEO, and in the tooltip of this agent on the Models page. A company is known by its name, the same as the one of its card; one that is also a software (Neo4j, Figma) is found by itself and counts as a tool, as its own GitHub repository or Wikidata says. When neither knows it, giving its license or its price makes it a tool.
 - **Several at once**: tick the tools, or the box above them for all those in view, then **Remove**. They can all be added back.
