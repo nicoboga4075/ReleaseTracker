@@ -32,6 +32,8 @@ The release notes and articles, day by day.
 - **New**, with a flash, marks the news of today and yesterday.
 - Filter by tool, kind of news and period, or search.
 - **Find a tool**, above the list on the left, shortens it as you type: the name of a tool or of its company (Anthropic for Claude). The tools already chosen stay in view.
+- **Tick one or several tools** on the left to see only their news; none ticked shows them all.
+- **The line above this list** says how many tools are selected. Its box selects all the tools in view, or none, the cross displays all news again, and the bin removes those selected: **My tools** opens and asks first.
 - **Coming soon** keeps the articles of TestingCatalog and NewsIA about what a company prepares or tests.
 - **Share**, at the end of each piece of news, copies its link or sends it by email, on LinkedIn or with another app.
 - **The bookmark**, beside Share, saves a piece of news for later (see **Saved**).
@@ -96,6 +98,7 @@ Wikidata and the French register give the site, the SIREN and the SIRET without 
 
 The gear next to **Tools** opens **My tools**, the list of all of them, with its own **Find a tool**. When this list is too long for the window, the one on the left scrolls, so that the kinds of news stay in view.
 
+- **Several at once**: tick the tools, or the box above them for all those in view, then **Remove**. They can all be added back.
 - **Add a tool**: only its name is required. Its GitHub repository and the address of its feed are optional. **Find on GitHub** and **Find on Feedly** look for them from the name: click an answer to fill the field. The arrow beside an answer or a filled field opens its page on GitHub or Feedly, to check it first.
 - While a name is typed, the page proposes companies and products with their logo, from Wikidata and the French register (icons of the sites by DuckDuckGo, which needs no account and no key, or else the one that the site itself gives, for the French companies and the small sites). Choosing one also gives its site, and its SIREN when it is French. Any other name can be typed.
 - With a name alone, the page looks for the rest by itself (`site-lib.mjs`): the official feed that Feedly knows (Meta), or else the site of the company or the software (Neo4j, in Wikidata, or else an address made of its name, kept only when its legal notice writes its number in the French register, which also finds the small companies: Flaminem, Legal2Digital) with its feed (Bassetti), its changelog (Soft Concept) or the articles of its sitemap (Galadrim), and the products that this site presents (Ethnos, Web Reports), read once a day. When its site cannot be read, its products and subsidiaries come from its page of Wikipedia (ArgonOS and Sinequa, of ChapsVision). When nothing is found, it follows the articles of the press about it, found by Google News (ASML).

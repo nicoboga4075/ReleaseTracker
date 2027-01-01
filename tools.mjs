@@ -4,7 +4,7 @@ import { copyFile } from 'node:fs/promises';
 import { extname } from 'node:path';
 import { nameCompany } from './company-lib.mjs';
 import { discover } from './site-lib.mjs';
-import { complete, findTool, forgetTool, isBare, makeTool, readTools, removedTools, removeTool, restoreTool, sameCompany, saveTools } from './tools-lib.mjs';
+import { complete, findTool, forgetTool, isBare, makeTool, readTools, removedTools, removeTools, restoreTool, sameCompany, saveTools } from './tools-lib.mjs';
 
 const HELP = `Release Tracker: the tools it follows
 
@@ -87,7 +87,7 @@ if (command === 'list') {
   const index = findTool(tools, name);
   if (index < 0) fail(`${name} is not followed. The tools: ${tools.map((t) => t.id).join(', ')}.`);
   const removed = tools[index];
-  await removeTool(tools, removed);
+  await removeTools(tools, [removed]);
   console.log(`${removed.name} removed. Run node build.mjs to update the page.`);
 } else if (command === 'restore') {
   const removed = await removedTools();

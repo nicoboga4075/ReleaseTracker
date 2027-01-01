@@ -56,12 +56,18 @@ function picker(group, id, ...children) {
   const n = el('span', { className: 'n' });
   const small = group === 'tool' ? children.pop() : '';
   const button = el('button', { type: 'button', className: group === 'type' ? `pick type ${id}` : `pick t-${id}` }, ...children, n, small);
-  button.setAttribute('aria-pressed', 'false');
+  // Several tools can be chosen: each one has a box to tick, and the whole line ticks it
+  if (group === 'tool') {
+    button.setAttribute('role', 'checkbox');
+    button.prepend(el('span', { className: 'box' }));
+  }
+  const isOn = group === 'tool' ? 'aria-checked' : 'aria-pressed';
+  button.setAttribute(isOn, 'false');
   button.onclick = () => {
     if (!state[group].delete(id)) state[group].add(id);
     show();
   };
-  return { group, id, button, n };
+  return { group, id, button, n, isOn };
 }
 const pickers = [
   ...tools.map((t) => {
@@ -249,10 +255,11 @@ function show(keep) {
   if (!keep) state.shown = STEP;
   const found = entries.filter((e) => matches(e));
   for (const p of pickers) {
-    p.button.setAttribute('aria-pressed', state[p.group].has(p.id));
+    p.button.setAttribute(p.isOn, state[p.group].has(p.id));
     const mine = (e) => (p.group === 'tool' ? toolsOf(e).includes(p.id) : e.type === p.id);
     p.n.textContent = entries.filter((e) => mine(e) && matches(e, p.group)).length;
   }
+  paintTools();
   $('list').replaceChildren(...dayList(found.slice(0, state.shown)));
   drawBars(found);
   $('count').textContent = `${found.length} of ${entries.length} pieces of news`;
@@ -456,6 +463,30 @@ function finder(value) {
   const words = simple(value).split(/\s+/).filter(Boolean);
   return (t) => words.every((w) => simple(`${t.name} ${t.company?.name ?? ''}`).includes(w));
 }
+// The line above a list of tools: how many are selected, and a box that selects all those in view, or none
+function paintBulk(box, count, inView, chosen) {
+  const n = inView.filter((id) => chosen.has(id)).length;
+  box.disabled = !inView.length;
+  box.checked = n > 0 && n === inView.length;
+  box.indeterminate = n > 0 && n < inView.length;
+  const text = `${chosen.size} of ${tools.length} selected`;
+  if (count.textContent !== text) count.textContent = text;
+}
+function chooseAll(box, inView, chosen) {
+  for (const id of inView) {
+    if (box.checked) chosen.add(id);
+    else chosen.delete(id);
+  }
+}
+const toolsInView = () => pickers.filter((p) => p.group === 'tool' && !p.button.hidden).map((p) => p.id);
+function paintTools() {
+  paintBulk($('all-tools'), $('tools-chosen'), toolsInView(), state.tool);
+  $('clear-tools').hidden = !state.tool.size;
+  // Only the app can remove them
+  $('remove-tools').hidden = !state.tool.size || $('manage').hidden;
+}
+$('all-tools').onchange = () => { chooseAll($('all-tools'), toolsInView(), state.tool); show(); };
+$('clear-tools').onclick = () => { state.tool.clear(); findTools(); show(); $('all-tools').focus(); };
 // In the list on the left, those already chosen stay in view
 function findTools() {
   const isFound = finder($('find-tool').value);
@@ -464,6 +495,7 @@ function findTools() {
     button.hidden = !state.tool.has(id) && !isFound(byId[id]);
   }
   $('no-tool').hidden = Boolean($('tools').querySelector(':scope > :not([hidden])'));
+  paintTools();
   fitTools();
 }
 $('find-tool').oninput = findTools;
@@ -580,15 +612,40 @@ function toolRow(t, text, first, last, question, act) {
   row.tool = t;
   return row;
 }
-// The same search in this list, removed tools included; it keeps its height, so that the form under it does not move
+// The tools selected in this list, to remove several at once; the button asks first, and another selection takes the question away
+const marked = new Set();
+let asking = false;
+const listed = (names) => (names.length > 3 ? `${names.length} tools` : new Intl.ListFormat('en-GB').format(names));
+const isMarkable = (row) => !row.classList.contains('removed');
+const followedInView = () => [...$('followed').children].filter((row) => isMarkable(row) && !row.hidden).map((row) => row.tool.id);
+function paintFollowed(isAsking = false) {
+  asking = isAsking && marked.size > 0;
+  for (const row of $('followed').children) if (isMarkable(row)) row.querySelector('input').checked = marked.has(row.tool.id);
+  paintBulk($('all-followed'), $('followed-chosen'), followedInView(), marked);
+  if (asking) $('followed-chosen').textContent = `Remove ${listed([...marked].map((id) => byId[id].name))}?`;
+  $('remove-followed').hidden = asking;
+  $('remove-followed').disabled = !marked.size;
+  $('remove-yes').hidden = !asking;
+  $('remove-no').hidden = !asking;
+  if (asking) $('remove-no').focus();
+}
+$('all-followed').onchange = () => { chooseAll($('all-followed'), followedInView(), marked); paintFollowed(); };
+$('remove-followed').onclick = () => paintFollowed(true);
+$('remove-no').onclick = () => { paintFollowed(); $('remove-followed').focus(); };
+$('remove-yes').onclick = () => {
+  const ids = [...marked];
+  void change(`Removing ${listed(ids.map((id) => byId[id].name))}\u2026`, () => ask('DELETE', '/api/tools', { ids }), (a) => `${listed(a.names)} removed.`);
+};
+// The same search in this list, removed tools included, where those selected stay in view; it keeps its height, so that the form under it does not move
 function findFollowed() {
   const list = $('followed');
   const { value } = $('find-followed');
   if (value && !list.style.minHeight) list.style.minHeight = `${list.offsetHeight}px`;
   if (!value) list.style.minHeight = '';
   const isFound = finder(value);
-  for (const row of list.children) row.hidden = !isFound(row.tool);
+  for (const row of list.children) row.hidden = !marked.has(row.tool.id) && !isFound(row.tool);
   $('no-followed').hidden = [...list.children].some((row) => !row.hidden);
+  paintFollowed(asking);
 }
 $('find-followed').oninput = findFollowed;
 function fillManager() {
@@ -598,9 +655,19 @@ function fillManager() {
     edit.setAttribute('aria-label', `Edit ${t.name}`);
     edit.onclick = () => startEdit(t.id);
     const remove = el('button', { type: 'button', className: 'remove' }, icon('delete'), 'Remove');
-    return toolRow(t, `${count} pieces of news in all`, edit, remove, 'Remove it?', () => change(`Removing ${t.name}…`, () => ask('DELETE', `/api/tools/${t.id}`), (a) => `${a.name} removed.`));
+    const row = toolRow(t, `${count} pieces of news`, edit, remove, 'Remove it?', () => change(`Removing ${t.name}…`, () => ask('DELETE', `/api/tools/${t.id}`), (a) => `${a.name} removed.`));
+    const box = el('input', { type: 'checkbox' });
+    box.setAttribute('aria-label', `Select ${t.name}`);
+    box.onchange = () => {
+      if (box.checked) marked.add(t.id);
+      else marked.delete(t.id);
+      paintFollowed();
+    };
+    row.prepend(box);
+    return row;
   });
   $('followed').replaceChildren(...rows);
+  paintFollowed();
   void showRemoved();
 }
 // The tools removed on this computer, under the others: one click follows them again, as they were.
@@ -782,7 +849,21 @@ for (const button of document.querySelectorAll('[data-find]')) {
 }
 
 $('cancel').onclick = () => { setForm(); working(''); };
-$('manage').onclick = () => { $('find-followed').value = ''; fillManager(); setForm(); working(''); $('manager').showModal(); };
+function openManager(chosen = []) {
+  $('find-followed').value = '';
+  marked.clear();
+  $('followed').style.minHeight = '';
+  for (const id of chosen) marked.add(id);
+  fillManager();
+  setForm();
+  working('');
+  $('manager').showModal();
+  paintFollowed(marked.size > 0);
+  $('followed').querySelector('li:has(:checked)')?.scrollIntoView({ block: 'nearest' });
+}
+$('manage').onclick = () => openManager();
+// The tools selected on the left are removed from My tools, which asks first
+$('remove-tools').onclick = () => openManager(state.tool);
 $('close').onclick = () => $('manager').close();
 $('add').onsubmit = (event) => {
   event.preventDefault();
@@ -814,6 +895,7 @@ function showStopped() {
   showUpdating(false);
   if ($('manager').open) $('manager').close();
   $('manage').hidden = true;
+  paintTools();
   const text = el('p', { textContent: 'The app is stopped. The news stay readable here; this page reloads by itself when you double-click Release Tracker on the Desktop.' });
   $('failed').prepend(el('output', { className: 'note stopped' }, icon('checkmark'), text));
 }
@@ -828,6 +910,7 @@ function watchApp() {
     }
     if (built === null) {
       $('manage').hidden = false;
+      paintTools();
       $('update').hidden = false;
       $('stop').hidden = false;
     }

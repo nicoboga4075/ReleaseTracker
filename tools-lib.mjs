@@ -51,11 +51,12 @@ export async function saveTools(tools, asideNow) {
 
 export const findTool = (tools, word) => tools.findIndex((t) => t.id === slug(word) || t.name.toLowerCase() === word.trim().toLowerCase());
 
-// Stops following a tool. One of tools.json can always be restored from there; one added here is set aside
-export async function removeTool(tools, tool) {
-  const isShared = (await readShared()).some((t) => t.id === tool.id);
-  const aside = await asideTools();
-  await saveTools(tools.filter((t) => t !== tool), isShared ? aside : [...aside.filter((t) => t.id !== tool.id), tool]);
+// Stops following one or several tools. Those of tools.json can always be restored from there; those added here are set aside
+export async function removeTools(tools, gone) {
+  const shared = await readShared();
+  const own = gone.filter((tool) => !shared.some((t) => t.id === tool.id));
+  const aside = (await asideTools()).filter((t) => !own.some((o) => o.id === t.id));
+  await saveTools(tools.filter((t) => !gone.includes(t)), [...aside, ...own]);
 }
 // Follows again a tool that was removed, as it was; throws a sentence for the user when another tool took its name or its addresses
 export async function restoreTool(tools, tool) {

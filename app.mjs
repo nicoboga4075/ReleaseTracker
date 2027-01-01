@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { nameCompany, namesLike, priceOf } from './company-lib.mjs';
 import { cleaned, readSaved, saveEntry, unsaveEntry } from './saved-lib.mjs';
 import { discover, iconOf, iconOfCompany } from './site-lib.mjs';
-import { asideTools, complete, editTool, fieldsOf, forgetTool, isBare, makeTool, pressSource, readTools, removedTools, removeTool, restoreTool, sameCompany, saveTools } from './tools-lib.mjs';
+import { asideTools, complete, editTool, fieldsOf, forgetTool, isBare, makeTool, pressSource, readTools, removedTools, removeTools, restoreTool, sameCompany, saveTools } from './tools-lib.mjs';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 const DIST = join(ROOT, 'dist');
@@ -222,9 +222,24 @@ async function changeTool(req, res, tools, id) {
 async function stopFollowing(res, tools, id) {
   const tool = tools.find((t) => t.id === id);
   if (!tool) return send(res, 404, { error: 'This tool is no longer followed.' });
-  await removeTool(tools, tool);
+  await removeTools(tools, [tool]);
   await build([]);
   return send(res, 200, { name: tool.name });
+}
+// Several at once, with one build; those that are no longer followed are left out
+async function stopFollowingSeveral(req, res, tools) {
+  let gone;
+  try {
+    const { ids } = await readBody(req);
+    if (!Array.isArray(ids)) throw new Error('Give the tools to remove.');
+    gone = tools.filter((t) => ids.includes(t.id));
+  } catch (error) {
+    return send(res, 400, { error: error.message });
+  }
+  if (!gone.length) return send(res, 404, { error: 'These tools are no longer followed.' });
+  await removeTools(tools, gone);
+  await build([]);
+  return send(res, 200, { names: gone.map((t) => t.name) });
 }
 
 // Follows again a tool that was removed, as it was
@@ -262,18 +277,22 @@ async function updateNow(res) {
   return send(res, 502, { error: 'No source could be read, the page keeps its last news: check the Internet connection.' });
 }
 
+// What the page can change, by method and address; the id of the tool is in the address
+const CHANGES = [
+  ['POST', /^\/api\/tools$/, ({ req, res, tools }) => addTool(req, res, tools)],
+  ['DELETE', /^\/api\/tools$/, ({ req, res, tools }) => stopFollowingSeveral(req, res, tools)],
+  ['POST', /^\/api\/update$/, ({ res }) => updateNow(res)],
+  ['POST', /^\/api\/stop$/, ({ res }) => stop(res)],
+  ['DELETE', /^\/api\/tools\/([a-z0-9-]+)$/, ({ res, tools, id }) => stopFollowing(res, tools, id)],
+  ['PUT', /^\/api\/tools\/([a-z0-9-]+)$/, ({ req, res, tools, id }) => changeTool(req, res, tools, id)],
+  ['POST', /^\/api\/tools\/([a-z0-9-]+)\/restore$/, ({ res, tools, id }) => followAgain(res, tools, id)],
+  ['DELETE', /^\/api\/removed\/([a-z0-9-]+)$/, ({ res, id }) => forget(res, id)],
+];
 function change(req, res, tools) {
-  if (req.method === 'POST' && req.url === '/api/tools') return addTool(req, res, tools);
-  if (req.method === 'POST' && req.url === '/api/update') return updateNow(res);
-  if (req.method === 'POST' && req.url === '/api/stop') return stop(res);
-  const match = req.method === 'DELETE' && /^\/api\/tools\/([a-z0-9-]+)$/.exec(req.url);
-  if (match) return stopFollowing(res, tools, match[1]);
-  const edited = req.method === 'PUT' && /^\/api\/tools\/([a-z0-9-]+)$/.exec(req.url);
-  if (edited) return changeTool(req, res, tools, edited[1]);
-  const restore = req.method === 'POST' && /^\/api\/tools\/([a-z0-9-]+)\/restore$/.exec(req.url);
-  if (restore) return followAgain(res, tools, restore[1]);
-  const forgotten = req.method === 'DELETE' && /^\/api\/removed\/([a-z0-9-]+)$/.exec(req.url);
-  if (forgotten) return forget(res, forgotten[1]);
+  for (const [method, url, act] of CHANGES) {
+    const match = req.method === method && url.exec(req.url);
+    if (match) return act({ req, res, tools, id: match[1] });
+  }
   return send(res, 404, { error: 'Unknown request.' });
 }
 

@@ -25,6 +25,11 @@
   <div id="filters">
   <h2><svg class="i" aria-hidden="true"><use href="#i-apps"/></svg>Tools<button id="manage" class="icon-button" type="button" hidden title="Add or remove a tool" aria-label="Add or remove a tool"><svg class="i" aria-hidden="true"><use href="#i-settings"/></svg></button></h2>
   <label class="search"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><input id="find-tool" type="search" placeholder="Find a tool" aria-label="Find a tool" autocomplete="off" spellcheck="false"></label>
+  <div id="tools-bulk" class="bulk">
+    <label><input id="all-tools" type="checkbox" title="Select all the tools of the list, or none" aria-label="Select all the tools of the list, or none"><output id="tools-chosen"></output></label>
+    <button id="clear-tools" class="icon-button" type="button" title="Display all news" aria-label="Display all news" hidden><svg class="i" aria-hidden="true"><use href="#i-dismiss"/></svg></button>
+    <button id="remove-tools" class="icon-button" type="button" title="Remove the selection" aria-label="Remove the selection" hidden><svg class="i" aria-hidden="true"><use href="#i-delete"/></svg></button>
+  </div>
   <div id="tools" class="group"></div>
   <output id="no-tool" hidden>No tool has this name.</output>
   <h2 id="types-title"><svg class="i" aria-hidden="true"><use href="#i-filter"/></svg>Kind of news</h2>
@@ -70,6 +75,12 @@
   <div class="dialog-head"><h2 id="manager-title"><svg class="i" aria-hidden="true"><use href="#i-apps"/></svg>My tools</h2><button class="icon-button" type="button" id="close" title="Close" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-dismiss"/></svg></button></div>
   <label class="search"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><input id="find-followed" type="search" placeholder="Find a tool" aria-label="Find a tool in this list" autocomplete="off" spellcheck="false"></label>
   <output id="no-followed" hidden>No tool has this name.</output>
+  <div id="followed-bulk" class="bulk">
+    <label><input id="all-followed" type="checkbox" title="Select all the tools of the list, or none" aria-label="Select all the tools of the list, or none"><output id="followed-chosen"></output></label>
+    <button id="remove-followed" class="remove" type="button"><svg class="i" aria-hidden="true"><use href="#i-delete"/></svg>Remove</button>
+    <button id="remove-yes" class="remove yes" type="button" hidden><svg class="i" aria-hidden="true"><use href="#i-checkmark"/></svg>Yes</button>
+    <button id="remove-no" class="remove no" type="button" hidden><svg class="i" aria-hidden="true"><use href="#i-dismiss"/></svg>No</button>
+  </div>
   <ul id="followed"></ul>
   <form id="add" novalidate>
     <h3 id="form-title">Add a tool</h3>
