@@ -62,7 +62,10 @@ export const coinsOf = (coins) => Promise.all(coins.map(async (coin) => ({ ...co
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 async function askWikidata(params, tries = 3) {
   try {
-    return await getJson(`https://www.wikidata.org/w/api.php?${new URLSearchParams({ format: 'json', ...params })}`);
+    const answer = await getJson(`https://www.wikidata.org/w/api.php?${new URLSearchParams({ format: 'json', ...params })}`);
+    // It can also refuse in an answer that looks fine: read as such, a known company would be unknown
+    if (answer.error) throw Object.assign(new Error(`www.wikidata.org: ${answer.error.info ?? answer.error.code}`), { status: ['ratelimited', 'maxlag'].includes(answer.error.code) ? 429 : 400 });
+    return answer;
   } catch (error) {
     if (error.status !== 429 || tries < 2) throw error;
     await wait(Math.min(error.after || 5, 30) * 1000);
@@ -70,9 +73,15 @@ async function askWikidata(params, tries = 3) {
   }
 }
 let queue = Promise.resolve();
+// The same question (the company of a tool, then its country) is asked once; a failure is asked again
+const answers = new Map();
 function wikidata(params) {
+  const question = JSON.stringify(params);
+  if (answers.has(question)) return answers.get(question);
   const answer = queue.then(() => askWikidata(params));
-  queue = answer.catch(() => {});
+  queue = answer.catch(() => { answers.delete(question); });
+  if (answers.size >= 100) answers.clear();
+  answers.set(question, answer);
   return answer;
 }
 const entitiesOf = async (ids) => (await wikidata({ action: 'wbgetentities', ids: ids.join('|'), props: 'claims|labels', languages: 'en|mul' })).entities ?? {};
