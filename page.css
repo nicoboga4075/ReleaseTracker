@@ -99,6 +99,8 @@ dialog::backdrop { background: rgb(10 13 20 / 70%); }
 .with-flags { white-space: nowrap; }
 #tip .flag { width: 20px; object-fit: contain; }
 #followed .flag + .maker { margin-left: 10px; }
+/* One that is too long for the line goes whole to the next one */
+#followed .people > span { display: inline-block; }
 #followed .people > span:not(:last-child) { margin-right: 10px; }
 .people svg { margin-right: 4px; vertical-align: -2px; }
 .help { margin: -4px 0 -4px 2px; padding: 4px; border: 0; border-radius: 50%; background: none; color: var(--muted); line-height: 0; vertical-align: middle; }

@@ -544,8 +544,8 @@ async function originFor({ id, name, country }, given, company) {
   const sure = company?.register && 'FR';
   // The founding date of tools.json comes first: Google is older than Alphabet, its holding
   const dated = given?.founded && { founded: given.founded };
-  // One kept before the nationalities of the founders were read is read again
-  if (last?.of === of && last.nationalities && now - new Date(last.at) < (last.code || country ? 30 : 1) * 864e5) return { ...last, code: sure || last.code, ...dated };
+  // The last build keeps it, unless it dates from before the president, the last field added here: one without it is read again
+  if (last?.of === of && last.president !== undefined && now - new Date(last.at) < (last.code || country ? 30 : 1) * 864e5) return { ...last, code: sure || last.code, ...dated };
   try {
     // Microsoft and .NET have the same one
     const found = await once(`origin ${JSON.stringify(given) ?? name}`, () => originOf(given, name));
@@ -571,7 +571,7 @@ function keepLastNews(id, found) {
 const results = await Promise.all(TOOLS.map(async ({ sources, logo, logoUrl, agents, models: _, found: isFound, company: given, ...tool }) => {
   const kept = only && !only.includes(tool.id) && last.tools.find((t) => t.id === tool.id);
   if (kept) {
-    return { tool: { ...kept, name: tool.name, color: tool.color, license: tool.license, pricing: tool.pricing, founded: tool.founded, creators: tool.creators, country: tool.country }, entries: newsIn(last, tool.id) };
+    return { tool: { ...kept, name: tool.name, color: tool.color, license: tool.license, pricing: tool.pricing, founded: tool.founded, president: tool.president, creators: tool.creators, country: tool.country }, entries: newsIn(last, tool.id) };
   }
   const found = new Map();
   const failed = [];

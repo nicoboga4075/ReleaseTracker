@@ -322,8 +322,10 @@ async function registered(name, isSure) {
 function headOf({ dirigeants = [] }, url) {
   const isPublic = (d) => d.nom && d.prenoms && !d.nom.startsWith('[');
   const people = dirigeants.filter((d) => d.type_dirigeant === 'personne physique' && isPublic(d));
-  const head = [/^Président(?!.*conseil)/i, /^Directeur Général/i, /^Gérant/i].map((role) => people.find((d) => role.test(d.qualite ?? ''))).find(Boolean);
-  return head ? { name: capital(`${head.prenoms.split(' ')[0]} ${head.nom.replace(/ \([^()]*\)$/, '')}`), since: null, before: null, url } : null;
+  // Many French companies are led by a president or a manager: they keep this title
+  const roles = [[/^Président(?!.*conseil)/i, 'President'], [/^Directeur Général/i, 'CEO'], [/^Gérant/i, 'Manager']];
+  const [head, title] = roles.map(([role, name]) => [people.find((d) => role.test(d.qualite ?? '')), name]).find(([d]) => d) ?? [];
+  return head ? { title, name: capital(`${head.prenoms.split(' ')[0]} ${head.nom.replace(/ \([^()]*\)$/, '')}`), since: null, before: null, url } : null;
 }
 // What the register says of it, with its number for its pages on the other sites. Its accounts: a turnover of 0 is one that it keeps secret
 // The company with this number: no doubt about its name, its size or its trade
@@ -440,6 +442,11 @@ async function nationalitiesOf(ids) {
   const all = ids.map((id) => [labelOf(people[id]), [...new Set(countries(id).map((c) => codes.get(c)))].filter((code) => code && !FORMER.has(code))]);
   return Object.fromEntries(all.filter(([name, its]) => name && its.length));
 }
+// The founder who is its president today, when Wikidata says so (Daniela Amodei, of Anthropic), or null
+const CHAIR = 'P488';
+function presidentOf(entity, founders) {
+  return claims(entity, CHAIR).filter((c) => !c.qualifiers?.[END]).map((c) => valueOf(c).id).find((id) => founders.includes(id)) ?? null;
+}
 export async function originOf(given, name) {
   const company = await entityOf(given, name);
   const entity = company ?? (await softwaresNamed(name))[0];
@@ -452,7 +459,8 @@ export async function originOf(given, name) {
     country ??= developers.map((id) => countryIn(known[id])).find(Boolean);
     if (!founders.length) founders = developers.filter((id) => isHuman(known[id]));
   }
-  return { code: country ? await codeOf(country) : null, founders: await namesOf(founders), nationalities: await nationalitiesOf(founders), isCreated: !company, isNonprofit: isNonprofit(company), founded: foundedOn(company) };
+  const president = presidentOf(company, founders);
+  return { code: country ? await codeOf(country) : null, president: president && ((await namesOf([president]))[0] ?? null), founders: await namesOf(founders), nationalities: await nationalitiesOf(founders), isCreated: !company, isNonprofit: isNonprofit(company), founded: foundedOn(company) };
 }
 // Asked at once and only once, so as not to hold the typing back. After a refusal (429), nothing is asked before the time it gives
 let quietUntil = 0;

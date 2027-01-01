@@ -57,6 +57,7 @@
     "color": "#7FD8B0",
     "license": "proprietary",
     "pricing": "freemium",
+    "president": "Greg Brockman",
     "logo": "chatgpt.png",
     "company": { "name": "OpenAI", "wikidata": "Q21708200" },
     "sources": [

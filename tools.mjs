@@ -9,7 +9,7 @@ import { complete, findTool, forgetTool, isBare, makeTool, readTools, removedToo
 const HELP = `Release Tracker: the tools it follows
 
   node tools.mjs list
-  node tools.mjs add "<name>" [--feed <address>]... [--github <owner/repo>]... [--agent <name>]... [--company <name>] [--siren <number>] [--duns <number>] [--founded <date>] [--license <word>] [--pricing <word>] [--color <#hex>] [--logo <picture.png>]
+  node tools.mjs add "<name>" [--feed <address>]... [--github <owner/repo>]... [--agent <name>]... [--company <name>] [--siren <number>] [--duns <number>] [--founded <date>] [--president <name>] [--license <word>] [--pricing <word>] [--color <#hex>] [--logo <picture.png>]
   node tools.mjs remove "<name or id>"
   node tools.mjs restore "<name or id>"
   node tools.mjs forget "<name or id>"
@@ -23,6 +23,7 @@ const HELP = `Release Tracker: the tools it follows
   --siren    the SIREN or the SIRET of its company, when it is French
   --duns     the DUNS number of its company, nine digits (Dun & Bradstreet)
   --founded  when its company was founded, as 2012 or 2012-09-04, instead of the date found
+  --president  the president of its company, when it is not found
   --license  open-source or proprietary, counted in My tools
   --pricing  free, freemium or premium (paid, without a free version), counted in My tools
   --color    the color of the tool on the page (one is picked otherwise)
@@ -60,6 +61,7 @@ if (command === 'list') {
     else if (option === '--siren') options.siren = value;
     else if (option === '--duns') options.duns = value;
     else if (option === '--founded') options.founded = value;
+    else if (option === '--president') options.president = value;
     else if (option === '--license') options.license = value;
     else if (option === '--pricing') options.pricing = value;
     else if (option === '--color') options.color = value;

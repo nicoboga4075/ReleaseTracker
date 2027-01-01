@@ -433,15 +433,22 @@ const inWords = (t, names) => new Intl.ListFormat('en-GB').format(names.map((nam
   const codes = foreignOf(t, name);
   return codes.length ? `${name} (${codes.map((code) => countryNames.of(code)).join(', ')})` : name;
 }));
+// The president of the company, beside its CEO: the one given in tools.json or More options, or else a founder (Daniela Amodei, of Anthropic)
+function presidentOf({ company, origin, president: given }) {
+  const president = given ?? origin?.president;
+  return president === company?.ceo?.name ? undefined : president;
+}
 // In the card of a company: its CEO, then when and by whom it was founded, then its news
 function ceoRows(ceo) {
   if (!ceo) return [];
   const details = [ceo.since && `since ${longDay(ceo.since)}`, ceo.before && `after ${ceo.before}`, ceo.press && 'as the press says'].filter(Boolean).join(', ');
-  return [el('h4', { textContent: 'CEO' }), el('p', {}, el('a', { href: ceo.url, target: '_blank', rel: 'noopener', textContent: ceo.name }), el('small', { textContent: details }))];
+  return [el('h4', { textContent: ceo.title ?? 'CEO' }), el('p', {}, el('a', { href: ceo.url, target: '_blank', rel: 'noopener', textContent: ceo.name }), el('small', { textContent: details }))];
 }
 function founderRows(its) {
   const [t] = its;
   const rows = [];
+  const president = presidentOf(its.find((o) => o.president) ?? t);
+  if (president) rows.push(el('h4', { textContent: 'President' }), el('p', {}, ...withFlags(t, president)));
   const founded = foundedOf(its.find((o) => o.founded) ?? t);
   if (founded.length) rows.push(el('h4', { textContent: 'Founded' }), el('p', { textContent: founded.map(([name, date]) => longDay(date) + (name && ` (${name})`)).join(', ') }));
   const founders = t.origin?.isCreated ? [] : t.origin?.founders ?? [];
@@ -470,7 +477,7 @@ function companyCard([t, ...others]) {
 // A nonprofit organization is no company (the Python Software Foundation), and one with nothing but its name has no card either
 const isNonprofit = ({ company, origin }) => Boolean(origin?.isNonprofit || company.register?.isAssociation);
 const hasCard = (t) => !isNonprofit(t) && isKnown(t);
-const isKnown = ({ company: c, origin, duns }) => Boolean(c.symbol || c.coins || c.stock || c.ceo || c.register || c.duns || duns || c.events?.length || (!origin?.isCreated && origin?.founders?.length));
+const isKnown = ({ company: c, origin, duns, president }) => Boolean(president || c.symbol || c.coins || c.stock || c.ceo || c.register || c.duns || duns || c.events?.length || (!origin?.isCreated && origin?.founders?.length));
 function showCompanies() {
   const shown = new Map();
   for (const t of tools) if (t.company?.name && (!state.tool.size || state.tool.has(t.id))) shown.set(t.company.name, [...(shown.get(t.company.name) ?? []), t]);
@@ -620,10 +627,10 @@ function setForm(tool = null) {
   form.reset();
   if (tool) {
     Object.assign(form.elements.name, { value: tool.name });
-    for (const field of ['repo', 'feed', 'company', 'siren', 'duns', 'founded', 'license', 'pricing']) form.elements[field].value = tool[field];
+    for (const field of ['repo', 'feed', 'company', 'siren', 'duns', 'founded', 'president', 'license', 'pricing']) form.elements[field].value = tool[field];
     form.elements.agents.value = tool.agents.join(', ');
   }
-  $('options').open = Boolean(tool?.agents.length || tool?.company || tool?.siren || tool?.duns || tool?.founded || tool?.license || tool?.pricing);
+  $('options').open = Boolean(tool?.agents.length || tool?.company || tool?.siren || tool?.duns || tool?.founded || tool?.president || tool?.license || tool?.pricing);
   $('form-title').textContent = tool ? `Edit ${tool.name}` : 'Add a tool';
   const kept = tool?.others === 1 ? 'Its other source stays the same.' : `Its ${tool?.others} other sources stay the same.`;
   if (!tool) $('form-hint').textContent = 'The name is enough: its official feed or its site is then looked for, or else the articles of the press about it. You can also give its repository, its feed or both.';
@@ -699,8 +706,12 @@ $('remove-yes').onclick = () => {
 };
 // Who leads its company and who founded it: one line when it is the same person; the line of several founders has its own icon
 function leadersOf(t, ceo, founders, verb) {
-  if (ceo && founders.includes(ceo)) return [['person', ...withFlags(t, ceo), `, CEO and ${founders.length > 1 ? 'co-founder' : 'founder'}`]];
-  const lines = ceo ? [['person', `${ceo}, CEO`]] : [];
+  const title = t.company?.ceo?.title ?? 'CEO';
+  const role = founders.length > 1 ? 'co-founder' : 'founder';
+  const president = presidentOf(t);
+  const second = president ? [['person', ...withFlags(t, president), founders.includes(president) ? `, President and ${role}` : ', President']] : [];
+  if (ceo && founders.includes(ceo)) return [['person', ...withFlags(t, ceo), `, ${title} and ${role}`], ...second];
+  const lines = ceo ? [['person', `${ceo}, ${title}`], ...second] : second;
   const short = founders.length > 3 ? [...withFlags(t, founders[0]), ', ', ...withFlags(t, founders[1]), ` and ${founders.length - 2} others`] : named(t, founders);
   if (founders.length) lines.push([founders.length > 1 ? 'people' : 'person', `${verb} by `, ...short]);
   return lines;
@@ -1095,7 +1106,7 @@ $('add').onsubmit = (event) => {
     const missed = missedOf(a);
     return `${a.name} added with ${a.found} pieces of news.${missed}`;
   };
-  const add = (anyway) => change(reading, () => ask('POST', '/api/tools', { name: form.name, repos: [form.repo], feeds: [form.feed], agents, company: form.company, siren: form.siren, duns: form.duns, founded: form.founded, license: form.license, pricing: form.pricing, site: chosen?.site, anyway }), done, () => add(true));
+  const add = (anyway) => change(reading, () => ask('POST', '/api/tools', { name: form.name, repos: [form.repo], feeds: [form.feed], agents, company: form.company, siren: form.siren, duns: form.duns, founded: form.founded, president: form.president, license: form.license, pricing: form.pricing, site: chosen?.site, anyway }), done, () => add(true));
   void add(false);
 };
 // The buttons that change the tools show only when the app answers

@@ -217,11 +217,11 @@ const isOwnPress = (source, name) => source.type === 'press' && source.query ===
 // What the page can change in a tool: its name, its repository, its feed, the agents and the company given by hand.
 // Its other sources (the reader of the Claude changelog, the articles of a site about several tools) stay as they are
 const isPlain = { github: (s) => s.type === 'github', feed: (s) => s.type === 'feedly' && !s.match && !s.kind && !s.upcoming };
-export function fieldsOf({ id, name, sources, agents = [], company, siren = '', duns = '', founded = '', license = '', pricing = '' }) {
+export function fieldsOf({ id, name, sources, agents = [], company, siren = '', duns = '', founded = '', president = '', license = '', pricing = '' }) {
   const repo = sources.find(isPlain.github);
   const feed = sources.find(isPlain.feed);
   const others = sources.filter((s) => s !== repo && s !== feed && !isOwnPress(s, name)).length;
-  return { id, name, repo: repo?.repo ?? '', feed: feed?.feed ?? '', agents, company: company?.name ?? '', siren, duns, founded, license, pricing, others };
+  return { id, name, repo: repo?.repo ?? '', feed: feed?.feed ?? '', agents, company: company?.name ?? '', siren, duns, founded, president, license, pricing, others };
 }
 // Puts the new source in the place of the old one; the same one stays as it is, none takes it away
 function swap(sources, old, source) {
@@ -234,7 +234,7 @@ function setOrDelete(tool, field, value) {
   else delete tool[field];
 }
 // The tool with its new fields; it keeps its id, its color and its place. Throws an Error with a sentence for the user
-export function editTool(tools, id, { name = '', repo = '', feed = '', agents = [], company = '', siren = '', duns = '', founded = '', license = '', pricing = '' }) {
+export function editTool(tools, id, { name = '', repo = '', feed = '', agents = [], company = '', siren = '', duns = '', founded = '', president = '', license = '', pricing = '' }) {
   const old = tools.find((t) => t.id === id);
   const others = tools.filter((t) => t !== old);
   const tool = { ...old, name: checkName(others, name) };
@@ -254,6 +254,7 @@ export function editTool(tools, id, { name = '', repo = '', feed = '', agents = 
   setOrDelete(tool, 'siren', checkSiren(siren));
   setOrDelete(tool, 'duns', checkDuns(duns));
   setOrDelete(tool, 'founded', checkFounded(founded));
+  setOrDelete(tool, 'president', String(president).trim().slice(0, 60));
   setOrDelete(tool, 'license', checkWord(license, LICENSES, 'license'));
   setOrDelete(tool, 'pricing', checkWord(pricing, PRICINGS, 'price'));
   const maker = checkCompany(company, tool.name);
@@ -265,7 +266,7 @@ export function editTool(tools, id, { name = '', repo = '', feed = '', agents = 
 // A tool that has only its name
 export const isBare = (tool) => tool.sources.every((s) => isOwnPress(s, tool.name));
 // A new tool from a name, feeds, GitHub repositories, the names of its agents and assistants, its company, its license, its price and a color; throws an Error with a sentence for the user
-export function makeTool(tools, { name: given = '', feeds = [], repos = [], agents = [], company = '', siren = '', duns = '', founded = '', license = '', pricing = '', color }) {
+export function makeTool(tools, { name: given = '', feeds = [], repos = [], agents = [], company = '', siren = '', duns = '', founded = '', president = '', license = '', pricing = '', color }) {
   const name = checkName(tools, given);
   const id = /^[a-z]/.test(slug(name)) ? slug(name) : `t-${slug(name)}`;
   const tool = { id, name, color: COLORS[tools.length % COLORS.length], sources: [] };
@@ -282,6 +283,7 @@ export function makeTool(tools, { name: given = '', feeds = [], repos = [], agen
   setOrDelete(tool, 'siren', checkSiren(siren));
   setOrDelete(tool, 'duns', checkDuns(duns));
   setOrDelete(tool, 'founded', checkFounded(founded));
+  setOrDelete(tool, 'president', String(president).trim().slice(0, 60));
   setOrDelete(tool, 'license', checkWord(license, LICENSES, 'license'));
   setOrDelete(tool, 'pricing', checkWord(pricing, PRICINGS, 'price'));
   const repo = tool.sources.find((s) => s.type === 'github')?.repo;
