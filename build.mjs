@@ -5,7 +5,7 @@
 import { existsSync } from 'node:fs';
 import { cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { agentsInNews, agentsInPress, productsInNews, retiredIn } from './agents-lib.mjs';
-import { coinsOf, companyOf, lowerWords, oneOf, priceOf, search } from './company-lib.mjs';
+import { coinsOf, companyOf, isSoftware, lowerWords, oneOf, originOf, priceOf, search } from './company-lib.mjs';
 import { articlesOf, catalogOf, hasDomain, productsOfSite, productsOfWikipedia, siteOfProduct } from './site-lib.mjs';
 import { readTools } from './tools-lib.mjs';
 
@@ -226,6 +226,8 @@ async function github(repo) {
 const STARS = 1000;
 const ON_GITHUB = 'New on GitHub: ';
 const YEAR = 365 * 86_400_000;
+// What could not be read, on one line: a name or the answer of a site could hold line breaks
+const warn = (message) => console.error(message.replace(/[\n\r]+/g, ' '));
 const signless = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 async function githubAccount(account) {
   const since = new Date(now - YEAR).toISOString().slice(0, 10);
@@ -441,7 +443,7 @@ async function pressModelsOf({ id, name, company, sources, isFound }) {
     const lists = await Promise.all([`intitle:"${maker}" (model OR models OR LLM) (launches OR releases OR introduces OR unveils)`, `intitle:"${maker} AI" model`].map((words) => search(words, rss)));
     return { at: now.toISOString(), maker, beside, models: modelsInPress(lists.flat(), maker) };
   } catch (error) {
-    console.error(`${name}, the models named in the press: ${error.message}`);
+    warn(`${name}, the models named in the press: ${error.message}`);
     return known;
   }
 }
@@ -472,7 +474,7 @@ async function pressOf({ id, name }) {
   try {
     return { at: now.toISOString(), agents: await agentsInPress(name, { rss, page: pageText }) };
   } catch (error) {
-    console.error(`${name}, the agents named in the press: ${error.message}`);
+    warn(`${name}, the agents named in the press: ${error.message}`);
     return known;
   }
 }
@@ -495,7 +497,7 @@ async function productsFor({ id, name, site = 'wikipedia' }, sources, agents = [
     const others = await Promise.all(missing.map((a) => siteOfProduct(a, name)));
     return { at: now.toISOString(), site, given, list: [...list, ...others.filter(Boolean)] };
   } catch (error) {
-    console.error(`${name}, the products of its site: ${error.message}`);
+    warn(`${name}, the products of its site: ${error.message}`);
     return known;
   }
 }
@@ -516,8 +518,43 @@ async function companyFor(tool) {
     if (company?.events === null) console.log(`${tool.name}, the news of its company: Google News did not answer, tried again at the next update`);
     return { at: at.toISOString(), given, ...company, events: company?.events ?? known?.events ?? [] };
   } catch (error) {
-    console.error(`${tool.name}, its company: ${error.message}`);
+    warn(`${tool.name}, its company: ${error.message}`);
     return known;
+  }
+}
+// A tool with the name of its company is a company (Capgemini), unless a software has this name too (Neo4j): its own repository
+// says so (neo4j/neo4j), or else Wikidata, asked once a day. Nothing for the others, which are tools
+async function softwareFor({ id, name }, sources, company) {
+  if (signless(company?.name ?? '') !== signless(name)) return undefined;
+  if (sources.some((s) => s.type === 'github' && signless(s.repo.split('/')[1]) === signless(name))) return { is: true };
+  const last = lastBuild.tools.find((t) => t.id === id && t.name === name)?.software;
+  if (last?.at && now - new Date(last.at) < 864e5) return last;
+  try {
+    return { at: now.toISOString(), is: await isSoftware(name) };
+  } catch (error) {
+    warn(`${name}, whether it is a software: ${error.message}`);
+    return last;
+  }
+}
+// The country and the founders of its company, or else of the tool, from Wikidata, asked again after a month (a day when it has no country).
+// A company of the French register is in France. The country of tools.json is the one where the tool was created: the page shows both
+async function originFor({ id, name, country }, given, company) {
+  const of = given?.name ?? name;
+  const last = lastBuild.tools.find((t) => t.id === id)?.origin;
+  const sure = company?.register && 'FR';
+  // The founding date of tools.json comes first: Google is older than Alphabet, its holding
+  const dated = given?.founded && { founded: given.founded };
+  // One kept before the nationalities of the founders were read is read again
+  if (last?.of === of && last.nationalities && now - new Date(last.at) < (last.code || country ? 30 : 1) * 864e5) return { ...last, code: sure || last.code, ...dated };
+  try {
+    // Microsoft and .NET have the same one
+    const found = await once(`origin ${JSON.stringify(given) ?? name}`, () => originOf(given, name));
+    // A company known until now and no longer found: the answer is not trusted, and asked again at the next update
+    if (found.isCreated && last?.of === of && last.isCreated === false) return { ...last, ...dated };
+    return { at: now.toISOString(), of, ...found, code: sure || found.code, ...dated };
+  } catch (error) {
+    warn(`${name}, its country and its founders: ${error.message}`);
+    return { ...(last?.of === of ? last : { code: sure }), ...dated };
   }
 }
 // The news of a tool in a build
@@ -534,7 +571,7 @@ function keepLastNews(id, found) {
 const results = await Promise.all(TOOLS.map(async ({ sources, logo, logoUrl, agents, models: _, found: isFound, company: given, ...tool }) => {
   const kept = only && !only.includes(tool.id) && last.tools.find((t) => t.id === tool.id);
   if (kept) {
-    return { tool: { ...kept, name: tool.name, color: tool.color }, entries: newsIn(last, tool.id) };
+    return { tool: { ...kept, name: tool.name, color: tool.color, license: tool.license, pricing: tool.pricing, founded: tool.founded, creators: tool.creators, country: tool.country }, entries: newsIn(last, tool.id) };
   }
   const found = new Map();
   const failed = [];
@@ -542,14 +579,16 @@ const results = await Promise.all(TOOLS.map(async ({ sources, logo, logoUrl, age
     try {
       await readSource(tool, source, found);
     } catch (error) {
-      console.error(`${tool.name}, ${source.name}: ${error.message}`);
+      warn(`${tool.name}, ${source.name}: ${error.message}`);
       process.exitCode = 1;
       failed.push({ name: source.name, url: source.url });
     }
   }
   if (failed.length) keepLastNews(tool.id, found);
   const [products, press, company, pressModels] = await Promise.all([productsFor(tool, sources, agents, given), pressOf(tool), companyFor({ ...tool, company: given }), pressModelsOf({ ...tool, sources, isFound, company: given })]);
-  return { tool: { ...tool, logo: logoOf(logo, logoUrl), failed, press, company, pressModels, products }, entries: [...found.values()], unread: failed.length + (pressKept.has(tool.id) ? 1 : 0) >= sources.length };
+  const software = await softwareFor(tool, sources, company);
+  const origin = await originFor(tool, given, company);
+  return { tool: { ...tool, logo: logoOf(logo, logoUrl), failed, press, company, software, origin, pressModels, products }, entries: [...found.values()], unread: failed.length + (pressKept.has(tool.id) ? 1 : 0) >= sources.length };
 }));
 // Nothing at all could be read: the page stays as it is, with the time of its last update, and the app tries again in 10 minutes
 if (!only && lastBuild.entries.length && results.length && results.every((r) => r.unread)) {
@@ -920,6 +959,18 @@ ${entries.slice(0, FEED_ENTRIES).map(feedEntry).join('\n')}
 const out = new URL('./dist/', import.meta.url);
 await mkdir(out, { recursive: true });
 for (const folder of ['fonts', 'logos']) await cp(new URL(`./assets/${folder}/`, import.meta.url), new URL(`${folder}/`, out), { recursive: true });
+// The flags of their countries, each one read once: Windows has none in its fonts. Without it, the page writes the letters of the country
+const flags = new URL('flags/', out);
+await mkdir(flags, { recursive: true });
+await Promise.all([...new Set(tools.flatMap((t) => [t.country, t.origin?.code, ...Object.values(t.origin?.nationalities ?? {}).flat()]).filter((code) => /^[A-Z]{2}$/.test(code ?? '')))].map(async (code) => {
+  const file = new URL(`${code.toLowerCase()}.png`, flags);
+  if (existsSync(file)) return;
+  try {
+    await writeFile(file, Buffer.from(await (await get(`https://flagcdn.com/w40/${code.toLowerCase()}.png`)).arrayBuffer()));
+  } catch (error) {
+    warn(`The flag of ${code}: ${error.message}`);
+  }
+}));
 // Its style and its script first: the pages open reload when index.html changes
 for (const file of ['page.css', 'page.js']) await cp(new URL(`./${file}`, import.meta.url), new URL(file, out));
 await writeFile(new URL('index.html', out), page);

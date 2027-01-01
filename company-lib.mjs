@@ -365,6 +365,95 @@ async function findMaker(name) {
   const found = same.length ? Object.values(await entitiesOf(same)) : [];
   return found.find((entity) => claims(entity, KIND).some((c) => MAKERS.includes(valueOf(c).id)) && claims(entity, WEBSITE).length) ?? null;
 }
+// What only a software has in Wikidata: a version, a programming language, an operating system, a repository of its code, a developer, a platform
+const OF_SOFTWARE = ['P348', 'P277', 'P306', 'P1324', 'P178', 'P400'];
+const PYTHON_LIBRARY = 'Q29642901';
+// Is there a software or a service with this name (Neo4j, Figma), and not only a company (Capgemini)?
+// The Python library that a company gives its clients does not count
+async function softwaresNamed(name) {
+  // Postman is also a family name, a band and a film: the software comes far in the list
+  const { search = [] } = await wikidata({ action: 'wbsearchentities', search: name, language: 'en', limit: '20' });
+  const same = search.filter((s) => s.label?.toLowerCase() === name.toLowerCase()).map((s) => s.id);
+  const found = same.length ? Object.values(await entitiesOf(same)) : [];
+  return found.filter((entity) => !claims(entity, KIND).some((c) => valueOf(c).id === PYTHON_LIBRARY) && OF_SOFTWARE.some((p) => claims(entity, p).length));
+}
+export const isSoftware = async (name) => (await softwaresNamed(name)).length > 0;
+// Where a company, or else a software, comes from: its country in two letters (US; its own, or the one of its developer), null when
+// Wikidata does not say it, and the names of its founders, or of those who created the software (Guido van Rossum for Python)
+const ORIGIN = 'P495';
+const DEVELOPER = 'P178';
+const ISO_CODE = 'P297';
+const FOUNDER = 'P112';
+const DESIGNER = 'P287';
+const CREATOR = 'P170';
+const HUMAN = 'Q5';
+function countryIn(entity) {
+  const now = [COUNTRY, ORIGIN].flatMap((p) => claims(entity, p).filter((c) => !c.qualifiers?.[END]));
+  return (now.find((c) => c.rank === 'preferred') ?? now[0])?.mainsnak.datavalue.value.id;
+}
+const isHuman = (entity) => claims(entity, KIND).some((c) => valueOf(c).id === HUMAN);
+// The names alone: everything that Wikidata knows about a founder is long to read
+async function namesOf(ids) {
+  if (!ids.length) return [];
+  const { entities = {} } = await wikidata({ action: 'wbgetentities', ids: ids.slice(0, 50).join('|'), props: 'labels', languages: 'en|mul' });
+  return ids.map((id) => labelOf(entities[id])).filter(Boolean);
+}
+// The letters of a country, read once: many companies share it
+const codes = new Map();
+async function codeOf(country) {
+  if (!codes.has(country)) codes.set(country, claims((await entitiesOf([country]))[country], ISO_CODE).map(valueOf)[0] ?? null);
+  return codes.get(country);
+}
+// Nonprofit organization, foundation, charity, 501(c)(3), mutual-benefit nonprofit corporation, association
+const NONPROFIT = new Set(['Q163740', 'Q157031', 'Q708676', 'Q18325436', 'Q6944143', 'Q48204']);
+// Business, enterprise, company, public company, technology company, software company, Delaware corporation
+const BUSINESS = new Set(['Q4830453', 'Q6881511', 'Q783794', 'Q891723', 'Q18388277', 'Q1058914', 'Q88537331']);
+const LEGAL_FORM = 'P1454';
+// The Python Software Foundation, and not OpenAI, which is a business too
+function isNonprofit(entity) {
+  const kinds = [KIND, LEGAL_FORM].flatMap((p) => claims(entity, p)).map((c) => valueOf(c).id);
+  return kinds.some((id) => NONPROFIT.has(id)) && !kinds.some((id) => BUSINESS.has(id));
+}
+// When a company was founded (1967-10-01, 1967-10 or 1967), or null. Wikidata gives two days for Alphabet: what they share is kept, here the year
+const INCEPTION = 'P571';
+function foundedOn(entity) {
+  const all = claims(entity, INCEPTION);
+  const best = all.filter((c) => c.rank === 'preferred');
+  // The precision is 9 for a year, 10 for a month and 11 for a day; a decade says too little
+  const dates = (best.length ? best : all).map(valueOf).filter((v) => v.precision >= 9 && v.time.startsWith('+')).map((v) => v.time.slice(1, 11).split('-').slice(0, v.precision - 8));
+  if (!dates.length) return null;
+  const end = dates[0].findIndex((part, i) => dates.some((d) => d[i] !== part));
+  return dates[0].slice(0, end < 0 ? undefined : end).join('-') || null;
+}
+// The countries of which these people are citizens today, by their names: { 'Ilya Sutskever': ['CA', 'IL'] }. Wikidata does not know them all
+const CITIZENSHIP = 'P27';
+// The Soviet Union, Yugoslavia, East Germany, Czechoslovakia, Serbia and Montenegro
+const FORMER = new Set(['SU', 'YU', 'DD', 'CS']);
+async function nationalitiesOf(ids) {
+  if (!ids.length) return {};
+  const people = await entitiesOf(ids.slice(0, 50));
+  const countries = (id) => claims(people[id], CITIZENSHIP).filter((c) => !c.qualifiers?.[END]).map((c) => valueOf(c).id);
+  // All the new countries in one question
+  const unknown = [...new Set(ids.flatMap(countries))].filter((id) => !codes.has(id));
+  const found = unknown.length ? await entitiesOf(unknown) : {};
+  for (const id of unknown) codes.set(id, claims(found[id], ISO_CODE).map(valueOf)[0] ?? null);
+  const all = ids.map((id) => [labelOf(people[id]), [...new Set(countries(id).map((c) => codes.get(c)))].filter((code) => code && !FORMER.has(code))]);
+  return Object.fromEntries(all.filter(([name, its]) => name && its.length));
+}
+export async function originOf(given, name) {
+  const company = await entityOf(given, name);
+  const entity = company ?? (await softwaresNamed(name))[0];
+  const idsOf = (property) => [...new Set(claims(entity, property).map((c) => valueOf(c).id))];
+  let country = countryIn(entity);
+  let founders = [FOUNDER, DESIGNER, CREATOR].map(idsOf).find((ids) => ids.length) ?? [];
+  const developers = idsOf(DEVELOPER).slice(0, 15);
+  if (developers.length && !(country && founders.length)) {
+    const known = await entitiesOf(developers);
+    country ??= developers.map((id) => countryIn(known[id])).find(Boolean);
+    if (!founders.length) founders = developers.filter((id) => isHuman(known[id]));
+  }
+  return { code: country ? await codeOf(country) : null, founders: await namesOf(founders), nationalities: await nationalitiesOf(founders), isCreated: !company, isNonprofit: isNonprofit(company), founded: foundedOn(company) };
+}
 // Asked at once and only once, so as not to hold the typing back. After a refusal (429), nothing is asked before the time it gives
 let quietUntil = 0;
 async function askOnce(params) {
@@ -438,6 +527,7 @@ function registerOf(found) {
   const parent = (dirigeants ?? []).find((d) => d.type_dirigeant === 'personne morale' && /^Président/i.test(d.qualite ?? ''))?.denomination;
   const [year, accounts] = Object.entries(finances ?? {}).sort(([a], [b]) => b.localeCompare(a))[0] ?? [];
   return {
+    isAssociation: found.complements?.est_association || undefined,
     siren, siret: siege?.siret, name: found.nom_raison_sociale, since: found.date_creation?.slice(0, 4), city: capital(siege?.libelle_commune ?? ''),
     staff: STAFF[found.tranche_effectif_salarie], parent: parent && capital(parent),
     accounts: year && { year, turnover: accounts.ca || null, result: accounts.resultat_net || null },

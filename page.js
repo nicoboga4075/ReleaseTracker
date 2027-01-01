@@ -41,6 +41,18 @@ function logo(tool) {
   img.onerror = () => img.replaceWith(initial());
   return img;
 }
+// The flag of a country, with its name in the tooltip; its letters when the picture is missing
+const countryNames = new Intl.DisplayNames(['en'], { type: 'region' });
+const isCountry = (code) => /^[A-Z]{2}$/.test(code ?? '');
+function flag(code, note = '') {
+  if (!isCountry(code)) return [];
+  const name = `${countryNames.of(code)}${note}`;
+  const img = el('img', { src: `flags/${code.toLowerCase()}.png`, alt: name, title: name, className: 'flag' });
+  img.onerror = () => img.replaceWith(el('small', { className: 'flag', textContent: code, title: name }));
+  return [img];
+}
+// The countries of a tool: where it was created, when tools.json says it, and the one of its company (Python: the Netherlands, then the United States)
+const countriesOf = (t) => [...new Set([t.country, t.origin?.code].filter(isCountry))];
 const byId = Object.fromEntries(tools.map((t) => [t.id, t]));
 const typeById = Object.fromEntries(TYPES.map((t) => [t[0], t]));
 const format = (date, options) => new Date(date).toLocaleDateString('en-GB', { timeZone: 'UTC', ...options });
@@ -309,7 +321,12 @@ const KINDS = { models: ['Newest model', 'Other models'], releases: ['Newest ver
 // An agent or product out in the last 7 days
 const isNewAgent = (a) => Boolean(a.released && isWithin(a.released, 7));
 // An agent has no version: its link opens the last piece of news that names it
-const agentChip = (a) => el('a', { href: a.url, target: '_blank', rel: 'noopener', className: a.retired ? 'chip retired' : 'chip', title: a.date ? `${format(a.date, { day: 'numeric', month: 'short', year: 'numeric' })}: ${a.title}` : 'Open its page' }, ...(isNewAgent(a) ? [icon('flash')] : []), ...(a.retired ? [icon('dismiss')] : []), a.name);
+function agentTip(a, creator) {
+  const news = a.date ? `${format(a.date, { day: 'numeric', month: 'short', year: 'numeric' })}: ${a.title}` : 'Open its page';
+  // Who created it comes first, when tools.json says so (Claude Code)
+  return creator ? `Created by ${creator}. ${news}` : news;
+}
+const agentChip = (a, creator) => el('a', { href: a.url, target: '_blank', rel: 'noopener', className: a.retired ? 'chip retired' : 'chip', title: agentTip(a, creator) }, ...(isNewAgent(a) ? [icon('flash')] : []), ...(a.retired ? [icon('dismiss')] : []), a.name);
 function modelCard(t) {
   const v = t.versions;
   const card = el('li', { className: `t-${t.id}` }, el('div', { className: 'who' }, logo(t), el('span', { textContent: t.name }), ...(v?.latest && isWithin(v.latest.date, 7) ? [newBadge('Out in the last 7 days')] : [])));
@@ -322,7 +339,7 @@ function modelCard(t) {
   if (v?.others.length) rows.push(el('dt', { textContent: KINDS[v.kind][1] }), el('dd', {}, ...v.others.map((o) => away(o, 'chip'))));
   if (v?.preview) rows.push(el('dt', { textContent: 'Coming next' }), el('dd', {}, away(v.preview, 'chip')));
   if (v?.version) rows.push(el('dt', { textContent: 'Newest version' }), el('dd', {}, away(v.version, 'chip')));
-  if (agents.length) rows.push(el('dt', { textContent: 'Agents and products' }), el('dd', {}, ...agents.map(agentChip)));
+  if (agents.length) rows.push(el('dt', { textContent: 'Agents and products' }), el('dd', {}, ...agents.map((a) => agentChip(a, t.creators?.[a.name]))));
   if (rows.length) card.append(el('dl', { className: 'rest' }, ...rows));
   return card;
 }
@@ -390,35 +407,79 @@ function registerRows({ siren, siret, name, since, city, staff, parent, accounts
   rows.push(el('p', { className: 'registers' }, ...REGISTERS.map(([id, site, page]) => link(page(slug, siren), el('img', { src: `logos/site-${id}.png`, alt: '' }), site))));
   return rows;
 }
+// When a company was founded: Wikidata first, as the register only knows the company of today (1984 for Capgemini, founded in 1967)
+// tools.json can give several dates, each with its name: Google, then Alphabet, its holding. It is a list of [name, date], with no name for a single date
+// The date given in More options comes first
+const foundedOf = ({ company, origin, founded: given }) => {
+  const founded = given ?? (origin?.isCreated ? undefined : origin?.founded) ?? company?.register?.since;
+  if (!founded) return [];
+  return typeof founded === 'string' ? [['', founded]] : Object.entries(founded);
+};
+// The countries of a founder, when none is the one of the company (Ilya Sutskever, of OpenAI: Canada and Israel)
+const foreignOf = (t, name) => {
+  const codes = (t.origin?.nationalities?.[name] ?? []).filter(isCountry);
+  return codes.includes(t.origin?.code ?? t.country) ? [] : codes;
+};
+// The names of founders in a sentence, each with its flags; and the same in words, for the screen readers
+const withFlags = (t, name, codes = foreignOf(t, name)) => {
+  const flags = codes.flatMap((code) => flag(code));
+  if (!flags.length) return [name];
+  // The flags stay on the line of the last word of the name
+  const at = name.lastIndexOf(' ') + 1;
+  return [name.slice(0, at), el('span', { className: 'with-flags' }, name.slice(at), ...flags)];
+};
+const named = (t, names) => new Intl.ListFormat('en-GB').formatToParts(names).flatMap(({ type, value }) => (type === 'element' ? withFlags(t, value) : [value]));
+const inWords = (t, names) => new Intl.ListFormat('en-GB').format(names.map((name) => {
+  const codes = foreignOf(t, name);
+  return codes.length ? `${name} (${codes.map((code) => countryNames.of(code)).join(', ')})` : name;
+}));
+// In the card of a company: its CEO, then when and by whom it was founded, then its news
+function ceoRows(ceo) {
+  if (!ceo) return [];
+  const details = [ceo.since && `since ${longDay(ceo.since)}`, ceo.before && `after ${ceo.before}`, ceo.press && 'as the press says'].filter(Boolean).join(', ');
+  return [el('h4', { textContent: 'CEO' }), el('p', {}, el('a', { href: ceo.url, target: '_blank', rel: 'noopener', textContent: ceo.name }), el('small', { textContent: details }))];
+}
+function founderRows(its) {
+  const [t] = its;
+  const rows = [];
+  const founded = foundedOf(its.find((o) => o.founded) ?? t);
+  if (founded.length) rows.push(el('h4', { textContent: 'Founded' }), el('p', { textContent: founded.map(([name, date]) => longDay(date) + (name && ` (${name})`)).join(', ') }));
+  const founders = t.origin?.isCreated ? [] : t.origin?.founders ?? [];
+  if (founders.length) rows.push(el('h4', { textContent: founders.length > 1 ? 'Founders' : 'Founder' }), el('p', {}, ...named(t, founders)));
+  return rows;
+}
+const eventRows = (events = []) => Object.entries(EVENTS).flatMap(([kind, name]) => {
+  const list = events.filter((e) => e.kind === kind);
+  return list.length ? [el('h4', { textContent: name }), el('ul', {}, ...list.map((e) => el('li', {}, el('a', { href: e.url, target: '_blank', rel: 'noopener', textContent: e.title }), el('small', { textContent: `${longDay(e.date)}, ${e.site}` }))))] : [];
+});
 // One card for a company, with the names of its other tools: Microsoft, .NET
 function companyCard([t, ...others]) {
   const c = t.company;
   const names = [t, ...others].map((o) => o.name).filter((name) => name !== c.name);
-  const card = el('li', { className: `t-${t.id}` }, el('div', { className: 'who' }, logo(t), el('span', { textContent: c.name }), ...(names.length ? [el('small', { textContent: names.join(', ') })] : [])), ...shareOf(c));
-  if (c.ceo) {
-    const details = [c.ceo.since && `since ${longDay(c.ceo.since)}`, c.ceo.before && `after ${c.ceo.before}`, c.ceo.press && 'as the press says'].filter(Boolean).join(', ');
-    card.append(el('h4', { textContent: 'CEO' }), el('p', {}, el('a', { href: c.ceo.url, target: '_blank', rel: 'noopener', textContent: c.ceo.name }), el('small', { textContent: details })));
-  }
+  const card = el('li', { className: `t-${t.id}` }, el('div', { className: 'who' }, logo(t), el('span', {}, c.name, ...flag(t.origin?.code)), ...(names.length ? [el('small', { textContent: names.join(', ') })] : [])), ...shareOf(c));
+  card.append(...ceoRows(c.ceo), ...founderRows([t, ...others]));
   const duns = [t, ...others].find((o) => o.duns)?.duns ?? c.duns;
   // All that follows the CEO scrolls in the card, which keeps its size
   const news = el('div', { className: 'rest' });
   if (c.register) news.append(...registerRows(c.register, duns));
   else if (duns) news.append(...dunsRow(duns));
-  for (const [kind, name] of Object.entries(EVENTS)) {
-    const list = (c.events ?? []).filter((e) => e.kind === kind);
-    if (list.length) news.append(el('h4', { textContent: name }), el('ul', {}, ...list.map((e) => el('li', {}, el('a', { href: e.url, target: '_blank', rel: 'noopener', textContent: e.title }), el('small', { textContent: `${longDay(e.date)}, ${e.site}` })))));
-  }
+  news.append(...eventRows(c.events));
   if (news.childElementCount) card.append(news);
   return card;
 }
+// A nonprofit organization is no company (the Python Software Foundation), and one with nothing but its name has no card either
+const isNonprofit = ({ company, origin }) => Boolean(origin?.isNonprofit || company.register?.isAssociation);
+const hasCard = (t) => !isNonprofit(t) && isKnown(t);
+const isKnown = ({ company: c, origin, duns }) => Boolean(c.symbol || c.coins || c.stock || c.ceo || c.register || c.duns || duns || c.events?.length || (!origin?.isCreated && origin?.founders?.length));
 function showCompanies() {
   const shown = new Map();
   for (const t of tools) if (t.company?.name && (!state.tool.size || state.tool.has(t.id))) shown.set(t.company.name, [...(shown.get(t.company.name) ?? []), t]);
   // The prices are written again every minute: each card keeps its place in its news
   const places = new Map([...$('company-cards').children].map((card) => [card.className, card.querySelector('.rest')?.scrollTop]));
-  $('company-cards').replaceChildren(...[...shown.values()].map(companyCard));
+  const cards = [...shown.values()].filter((its) => its.some(hasCard)).map(companyCard);
+  $('company-cards').replaceChildren(...cards);
   for (const card of $('company-cards').children) if (places.get(card.className)) card.querySelector('.rest').scrollTop = places.get(card.className);
-  $('no-company').hidden = shown.size > 0;
+  $('no-company').hidden = cards.length > 0;
 }
 async function readPrices() {
   if (location.hash !== '#companies' || document.hidden) return;
@@ -559,10 +620,10 @@ function setForm(tool = null) {
   form.reset();
   if (tool) {
     Object.assign(form.elements.name, { value: tool.name });
-    for (const field of ['repo', 'feed', 'company', 'siren', 'duns']) form.elements[field].value = tool[field];
+    for (const field of ['repo', 'feed', 'company', 'siren', 'duns', 'founded', 'license', 'pricing']) form.elements[field].value = tool[field];
     form.elements.agents.value = tool.agents.join(', ');
   }
-  $('options').open = Boolean(tool?.agents.length || tool?.company || tool?.siren || tool?.duns);
+  $('options').open = Boolean(tool?.agents.length || tool?.company || tool?.siren || tool?.duns || tool?.founded || tool?.license || tool?.pricing);
   $('form-title').textContent = tool ? `Edit ${tool.name}` : 'Add a tool';
   const kept = tool?.others === 1 ? 'Its other source stays the same.' : `Its ${tool?.others} other sources stay the same.`;
   if (!tool) $('form-hint').textContent = 'The name is enough: its official feed or its site is then looked for, or else the articles of the press about it. You can also give its repository, its feed or both.';
@@ -636,14 +697,153 @@ $('remove-yes').onclick = () => {
   const ids = [...marked];
   void change(`Removing ${listed(ids.map((id) => byId[id].name))}\u2026`, () => ask('DELETE', '/api/tools', { ids }), (a) => `${listed(a.names)} removed.`);
 };
+// Who leads its company and who founded it: one line when it is the same person; the line of several founders has its own icon
+function leadersOf(t, ceo, founders, verb) {
+  if (ceo && founders.includes(ceo)) return [['person', ...withFlags(t, ceo), `, CEO and ${founders.length > 1 ? 'co-founder' : 'founder'}`]];
+  const lines = ceo ? [['person', `${ceo}, CEO`]] : [];
+  const short = founders.length > 3 ? [...withFlags(t, founders[0]), ', ', ...withFlags(t, founders[1]), ` and ${founders.length - 2} others`] : named(t, founders);
+  if (founders.length) lines.push([founders.length > 1 ? 'people' : 'person', `${verb} by `, ...short]);
+  return lines;
+}
+// The question mark after a name: all the founders, when some are left out, then the other lines
+function helpOn(t, founders, verb, more) {
+  const all = [...(founders.length ? [`${verb} by ${inWords(t, founders)}`] : []), ...more].join('\n');
+  const help = el('button', { type: 'button', className: 'help', title: all }, icon('question_circle'));
+  // The tooltip shows the flags instead of the names of the countries
+  if (founders.length) help.tipContent = () => [`${verb} by `, ...named(t, founders), ...more.map((text) => `\n${text}`)];
+  help.setAttribute('aria-label', all);
+  // A finger has no pointer to rest on it: a tap shows it too
+  help.onclick = () => showTip(help);
+  return help;
+}
+// Who leads its company and who founded it, or who created the tool (Python). A question mark after the first name
+// gives the founders left out, and who created its products (Claude Code): the line itself has no tooltip, which would come up in passing
+function peopleOf(t) {
+  const { name, company, origin, creators = {} } = t;
+  const ceo = company?.ceo?.name;
+  const founders = origin?.founders ?? [];
+  const verb = origin?.isCreated ? 'Created' : 'Founded';
+  const lines = leadersOf(t, ceo, founders, verb);
+  // Who created the tool itself, when its company did not (Python)
+  if (creators[name]) lines.push(['person', 'Created by ', ...withFlags(t, creators[name], countriesOf(t).slice(0, -1))]);
+  const more = Object.entries(creators).filter(([product]) => product !== name).map(([product, creator]) => `${product} created by ${creator}`);
+  // Nobody else is known: there is no name to put the question mark after
+  if (!lines.length) lines.push(...more.splice(0).map((text) => ['person', text]));
+  if (!lines.length) return [];
+  const spans = lines.map(([glyph, ...line]) => el('span', {}, icon(glyph), ...line));
+  const isShort = founders.length > (founders.includes(ceo) ? 1 : 3);
+  if (isShort || more.length) spans[0].append(helpOn(t, isShort ? founders : [], verb, more));
+  return [el('small', { className: 'people' }, ...spans)];
+}
+// The license and the price of a tool, as tools.json or Edit give them
+const LICENSES = { 'open-source': 'Open source', proprietary: 'Proprietary' };
+const PRICINGS = { free: 'Free', freemium: 'Freemium', premium: 'Premium' };
+const STAT_ICONS = { 'open-source': 'branch_fork', proprietary: 'lock_closed', free: 'gift', freemium: 'star_half', premium: 'premium' };
+// Some are companies rather than tools (Capgemini): their company has their own name. They have no license and no price;
+// one that is also a software (Neo4j) is a tool: the build finds it, or else its license or its price says so
+const isCompany = ({ name, company, software, license, pricing }) => !software?.is && !license && !pricing && !company?.isCoin && !company?.coins && simple(company?.name ?? '') === simple(name);
+// My tools in numbers: how many, and how many companies, under which license and at which price
+// Each number is a button that shows only its tools in the list; Total shows them all again.
+// Two of the same kind add up (free or freemium), two of different kinds narrow the list (open source and free)
+const kept = { kind: new Set(), license: new Set(), pricing: new Set(), continent: new Set(), country: new Set(), company: new Set() };
+const isFiltered = () => Object.values(kept).some((values) => values.size);
+// What a filter reads in a tool
+const READ = {
+  kind: (t) => (isCompany(t) ? 'company' : 'tool'),
+  license: (t) => t.license,
+  pricing: (t) => t.pricing,
+  continent: (t) => countriesOf(t).map(continentOf),
+  country: countriesOf,
+  company: (t) => (t.company?.isCoin || t.company?.coins ? undefined : t.company?.name),
+};
+// Some have several: a tool with two countries is found by each of them
+const valuesOf = (field, t) => [...new Set([READ[field](t)].flat().filter(Boolean))];
+const isKept = (t) => Object.entries(kept).every(([field, values]) => !values.size || valuesOf(field, t).some((value) => values.has(value)));
+// The lists under the numbers only offer what the numbers chosen keep: with Companies, the company behind a tool is not in them
+const isCounted = (t) => ['kind', 'license', 'pricing'].every((field) => !kept[field].size || valuesOf(field, t).some((value) => kept[field].has(value)));
+// The countries of each continent, by their two letters; the others are in Asia
+const CONTINENTS = {
+  Africa: 'AO BF BI BJ BW CD CF CG CI CM CV DJ DZ EG EH ER ET GA GH GM GN GQ GW KE KM LR LS LY MA MG ML MR MU MW MZ NA NE NG RE RW SC SD SH SL SN SO SS ST SZ TD TG TN TZ UG YT ZA ZM ZW',
+  Europe: 'AD AL AT AX BA BE BG BY CH CY CZ DE DK EE ES FI FO FR GB GG GI GR HR HU IE IM IS IT JE LI LT LU LV MC MD ME MK MT NL NO PL PT RO RS RU SE SI SJ SK SM UA VA XK',
+  'North America': 'AG AI AW BB BL BM BQ BS BZ CA CR CU CW DM DO GD GL GP GT HN HT JM KN KY LC MF MQ MS MX NI PA PM PR SV SX TC TT US VC VG VI',
+  'South America': 'AR BO BR CL CO EC FK GF GY PE PY SR UY VE',
+  Oceania: 'AS AU CK FJ FM GU KI MH MP NC NF NR NU NZ PF PG PN PW SB TK TO TV UM VU WF WS',
+};
+const continentOf = (code) => code && (Object.keys(CONTINENTS).find((name) => CONTINENTS[name].split(' ').includes(code)) ?? 'Asia');
+// The lists of the continents, the countries and the companies of the tools, each with its number of tools.
+// The countries are those of the continent chosen
+const PLACES = { continent: 'All continents', country: 'All countries', company: 'All companies' };
+function fillPlaces() {
+  for (const [field, all] of Object.entries(PLACES)) {
+    const isHere = (value) => field !== 'country' || !kept.continent.size || kept.continent.has(continentOf(value));
+    const values = tools.filter(isCounted).flatMap((t) => valuesOf(field, t)).filter(isHere);
+    for (const value of kept[field]) if (!values.includes(value)) kept[field].delete(value);
+    const nameOf = (value) => (field === 'country' ? countryNames.of(value) : value);
+    const names = [...new Set(values)].map((value) => [value, nameOf(value)]).sort((a, b) => a[1].localeCompare(b[1]));
+    const select = $(`by-${field}`);
+    select.replaceChildren(el('option', { value: '', textContent: all }), ...names.map(([value, name]) => el('option', { value, textContent: `${name} (${values.filter((v) => v === value).length})` })));
+    select.value = [...kept[field]][0] ?? '';
+  }
+}
+for (const field of Object.keys(PLACES)) {
+  $(`by-${field}`).onchange = (event) => {
+    kept[field].clear();
+    if (event.target.value) kept[field].add(event.target.value);
+    paintStats();
+    findFollowed();
+  };
+}
+function clearKept() {
+  for (const values of Object.values(kept)) values.clear();
+}
+function paintStats() {
+  fillPlaces();
+  for (const button of $('stats').querySelectorAll('button')) {
+    const { field, value } = button.dataset;
+    button.setAttribute('aria-pressed', String(field ? kept[field].has(value) : !isFiltered()));
+  }
+}
+function statButton([name, n, glyph, field, value, note = '']) {
+  const button = el('button', { type: 'button', title: field ? `Show only: ${name}${note}` : 'Show them all' }, el('strong', {}, icon(glyph), String(n)), el('span', { textContent: name }));
+  if (field) Object.assign(button.dataset, { field, value });
+  button.disabled = !n;
+  button.onclick = () => {
+    if (!field) clearKept();
+    else if (!kept[field].delete(value)) kept[field].add(value);
+    paintStats();
+    findFollowed();
+  };
+  return button;
+}
+function showStats() {
+  const counts = (field, names) => Object.entries(names).map(([value, name]) => [name, tools.filter((t) => t[field] === value).length, STAT_ICONS[value], field, value]);
+  const companies = tools.filter(isCompany).length;
+  const real = tools.length - companies;
+  // The list of the companies is longer than this number: it also has those behind the tools (Anthropic)
+  const own = new Set(tools.filter(isCompany).flatMap((t) => valuesOf('company', t)));
+  const behind = [...new Set(tools.flatMap((t) => valuesOf('company', t)))].filter((name) => !own.has(name));
+  const note = behind.length ? `, followed for themselves\nNot counted, as they are only behind a tool: ${new Intl.ListFormat('en-GB').format(behind)}` : '';
+  // Two blocks with a line between them: how many, then the licenses and the prices of the tools
+  const blocks = [
+    [['Total', tools.length, 'collections'], [real === 1 ? 'Tool' : 'Tools', real, 'apps', 'kind', 'tool'], [companies === 1 ? 'Company' : 'Companies', companies, 'building', 'kind', 'company', note]],
+    [...counts('license', LICENSES), ...counts('pricing', PRICINGS)],
+  ];
+  $('stats').replaceChildren(...blocks.map((block) => el('div', {}, ...block.map(statButton))));
+  paintStats();
+  const unknown = tools.filter((t) => !isCompany(t) && (!t.license || !t.pricing)).map((t) => t.name);
+  $('not-given').hidden = !unknown.length;
+  $('not-given').textContent = `License or price not given for ${new Intl.ListFormat('en-GB').format(unknown)}: add it with Edit, in More options.`;
+}
 // The same search in this list, removed tools included, where those selected stay in view; it keeps its height, so that the form under it does not move
 function findFollowed() {
   const list = $('followed');
   const { value } = $('find-followed');
-  if (value && !list.style.minHeight) list.style.minHeight = `${list.offsetHeight}px`;
-  if (!value) list.style.minHeight = '';
+  const isNarrowed = Boolean(value) || isFiltered();
+  if (isNarrowed && !list.style.minHeight) list.style.minHeight = `${list.offsetHeight}px`;
+  if (!isNarrowed) list.style.minHeight = '';
   const isFound = finder(value);
-  for (const row of list.children) row.hidden = !marked.has(row.tool.id) && !isFound(row.tool);
+  for (const row of list.children) row.hidden = !marked.has(row.tool.id) && !(isFound(row.tool) && (isMarkable(row) ? isKept(row.tool) : !isFiltered()));
+  $('no-followed').textContent = isFiltered() ? 'No tool matches these filters.' : 'No tool has this name.';
   $('no-followed').hidden = [...list.children].some((row) => !row.hidden);
   paintFollowed(asking);
 }
@@ -664,9 +864,22 @@ function fillManager() {
       paintFollowed();
     };
     row.prepend(box);
+    // Its license and its price, side by side under its news, with the icons of the numbers above; the company behind it, when there is one, is beside its name
+    const dates = foundedOf(t);
+    const founded = dates[0]?.[1].slice(0, 4);
+    const tags = [isCompany(t) && ['Company', 'building'], isCompany(t) && founded && [`Founded in ${founded}`, 'calendar_ltr'], ...[[LICENSES, t.license], [PRICINGS, t.pricing]].map(([names, value]) => value && [names[value], STAT_ICONS[value]])].filter(Boolean);
+    if (t.company?.name && !isCompany(t) && !t.company.isCoin && !t.company.coins) row.querySelector('strong').after(el('span', { className: 'maker' }, icon('building'), ...(founded ? [dates.map(([name, date]) => `${name || t.company.name} (${date.slice(0, 4)})`).join(', ')] : [t.company.name])));
+    const maker = row.querySelector('.maker');
+    const [created, its = created] = countriesOf(t);
+    // Two countries: the one of the company is beside it, the one of the tool beside who created it (Guido van Rossum), or else beside its name
+    if (maker && its !== created && !t.creators?.[t.name]) row.querySelector('strong').after(...flag(created, `, where ${t.name} was created`));
+    (maker ?? row.querySelector('strong')).after(...flag(its));
+    row.querySelector('strong').parentElement.append(...peopleOf(t));
+    if (tags.length) row.querySelector('strong').parentElement.append(el('small', { className: 'tags' }, ...tags.map(([name, glyph]) => el('span', {}, icon(glyph), name))));
     return row;
   });
   $('followed').replaceChildren(...rows);
+  showStats();
   paintFollowed();
   void showRemoved();
 }
@@ -852,6 +1065,7 @@ $('cancel').onclick = () => { setForm(); working(''); };
 function openManager(chosen = []) {
   $('find-followed').value = '';
   marked.clear();
+  clearKept();
   $('followed').style.minHeight = '';
   for (const id of chosen) marked.add(id);
   fillManager();
@@ -881,7 +1095,7 @@ $('add').onsubmit = (event) => {
     const missed = missedOf(a);
     return `${a.name} added with ${a.found} pieces of news.${missed}`;
   };
-  const add = (anyway) => change(reading, () => ask('POST', '/api/tools', { name: form.name, repos: [form.repo], feeds: [form.feed], agents, company: form.company, siren: form.siren, duns: form.duns, site: chosen?.site, anyway }), done, () => add(true));
+  const add = (anyway) => change(reading, () => ask('POST', '/api/tools', { name: form.name, repos: [form.repo], feeds: [form.feed], agents, company: form.company, siren: form.siren, duns: form.duns, founded: form.founded, license: form.license, pricing: form.pricing, site: chosen?.site, anyway }), done, () => add(true));
   void add(false);
 };
 // The buttons that change the tools show only when the app answers
@@ -956,7 +1170,7 @@ function hideTip() {
 }
 function placeTip() {
   if (!tipOf?.isConnected) return hideTip();
-  tip.textContent = tipOf.dataset.tip;
+  tip.replaceChildren(...(tipOf.tipContent?.() ?? [tipOf.dataset.tip]));
   if (tip.matches(':popover-open')) tip.hidePopover();
   tip.showPopover();
   const at = tipOf.getBoundingClientRect();

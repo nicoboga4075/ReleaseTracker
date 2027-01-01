@@ -3,8 +3,11 @@
     "id": "claude",
     "name": "Claude",
     "color": "#F2B38B",
+    "license": "proprietary",
+    "pricing": "freemium",
     "logo": "claude.png",
     "company": { "name": "Anthropic", "wikidata": "Q116758847" },
+    "creators": { "Claude Code": "Boris Cherny" },
     "sources": [
       {
         "type": "claude-changelog",
@@ -52,6 +55,8 @@
     "id": "chatgpt",
     "name": "ChatGPT",
     "color": "#7FD8B0",
+    "license": "proprietary",
+    "pricing": "freemium",
     "logo": "chatgpt.png",
     "company": { "name": "OpenAI", "wikidata": "Q21708200" },
     "sources": [
@@ -94,8 +99,10 @@
     "id": "gemini",
     "name": "Gemini",
     "color": "#8FD3D9",
+    "license": "proprietary",
+    "pricing": "freemium",
     "logo": "gemini.png",
-    "company": { "name": "Alphabet (Google)", "wikidata": "Q20800404", "stock": "GOOGL", "news": ["Google", "Alphabet"] },
+    "company": { "name": "Alphabet (Google)", "wikidata": "Q20800404", "stock": "GOOGL", "founded": { "Google": "1998-09-04", "Alphabet": "2015" }, "news": ["Google", "Alphabet"] },
     "sources": [
       {
         "type": "gemini-release-notes",
@@ -136,6 +143,11 @@
     "id": "python",
     "name": "Python",
     "color": "#6FA8DC",
+    "license": "open-source",
+    "pricing": "free",
+    "country": "NL",
+    "company": { "name": "Python Software Foundation", "wikidata": "Q83818" },
+    "creators": { "Python": "Guido van Rossum" },
     "logo": "python.png",
     "sources": [
       {
@@ -189,6 +201,8 @@
     "id": "dotnet",
     "name": ".NET",
     "color": "#B3A4F5",
+    "license": "open-source",
+    "pricing": "free",
     "logo": "dotnet.png",
     "company": { "name": "Microsoft", "wikidata": "Q2283" },
     "sources": [
@@ -209,6 +223,9 @@
     "id": "javascript",
     "name": "JavaScript",
     "color": "#EBD592",
+    "license": "open-source",
+    "pricing": "free",
+    "country": "US",
     "logo": "javascript.png",
     "sources": [
       {

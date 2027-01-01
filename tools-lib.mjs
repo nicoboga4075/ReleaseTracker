@@ -152,6 +152,15 @@ function checkCompany(company, name) {
   return compact(company) === compact(name) ? '' : company.trim();
 }
 
+// When its company was founded, when the sources do not say it or give another date (Legal2Digital is older than its entry in the French register):
+// a year, a month or a day, as 2012, 2012-09 or 2012-09-04
+function checkFounded(founded) {
+  const date = String(founded).trim();
+  if (!date) return '';
+  const isDate = /^\d{4}(?:-\d{2}){0,2}$/.test(date) && !Number.isNaN(Date.parse(date)) && new Date(date).toISOString().startsWith(date);
+  if (!isDate || new Date(date) > new Date() || date < '1000') throw new Error(`${date} is not a founding date: write it as 2012 or 2012-09-04.`);
+  return date;
+}
 // The DUNS number of its company, that only Dun & Bradstreet gives: nine digits, often written 12-345-6789
 function checkDuns(duns) {
   const digits = duns.replace(/[\s-]/g, '');
@@ -168,6 +177,15 @@ function checkSiren(number) {
   const sum = [...siren].reduce((total, d, i) => total + (i % 2 ? [0, 2, 4, 6, 8, 1, 3, 5, 7, 9][d] : Number(d)), 0);
   if (!/^(?:\d{9}|\d{14})$/.test(digits) || sum % 10) throw new Error(`${number.trim()} is not a SIREN (nine digits) or a SIRET (fourteen digits): check it and try again.`);
   return siren;
+}
+
+// What only the user can say of a tool: its license and its price, each one of a few words; nothing when it is not given
+export const LICENSES = ['open-source', 'proprietary'];
+export const PRICINGS = ['free', 'freemium', 'premium'];
+function checkWord(given, words, what) {
+  const word = given.trim().toLowerCase();
+  if (word && !words.includes(word)) throw new Error(`${given.trim()} is not a ${what}: choose ${words.slice(0, -1).join(', ')} or ${words.at(-1)}.`);
+  return word;
 }
 
 // The names of a company: Alphabet (Google) is also Alphabet, and Google
@@ -199,11 +217,11 @@ const isOwnPress = (source, name) => source.type === 'press' && source.query ===
 // What the page can change in a tool: its name, its repository, its feed, the agents and the company given by hand.
 // Its other sources (the reader of the Claude changelog, the articles of a site about several tools) stay as they are
 const isPlain = { github: (s) => s.type === 'github', feed: (s) => s.type === 'feedly' && !s.match && !s.kind && !s.upcoming };
-export function fieldsOf({ id, name, sources, agents = [], company, siren = '', duns = '' }) {
+export function fieldsOf({ id, name, sources, agents = [], company, siren = '', duns = '', founded = '', license = '', pricing = '' }) {
   const repo = sources.find(isPlain.github);
   const feed = sources.find(isPlain.feed);
   const others = sources.filter((s) => s !== repo && s !== feed && !isOwnPress(s, name)).length;
-  return { id, name, repo: repo?.repo ?? '', feed: feed?.feed ?? '', agents, company: company?.name ?? '', siren, duns, others };
+  return { id, name, repo: repo?.repo ?? '', feed: feed?.feed ?? '', agents, company: company?.name ?? '', siren, duns, founded, license, pricing, others };
 }
 // Puts the new source in the place of the old one; the same one stays as it is, none takes it away
 function swap(sources, old, source) {
@@ -216,7 +234,7 @@ function setOrDelete(tool, field, value) {
   else delete tool[field];
 }
 // The tool with its new fields; it keeps its id, its color and its place. Throws an Error with a sentence for the user
-export function editTool(tools, id, { name = '', repo = '', feed = '', agents = [], company = '', siren = '', duns = '' }) {
+export function editTool(tools, id, { name = '', repo = '', feed = '', agents = [], company = '', siren = '', duns = '', founded = '', license = '', pricing = '' }) {
   const old = tools.find((t) => t.id === id);
   const others = tools.filter((t) => t !== old);
   const tool = { ...old, name: checkName(others, name) };
@@ -235,6 +253,9 @@ export function editTool(tools, id, { name = '', repo = '', feed = '', agents = 
   setOrDelete(tool, 'agents', named.length ? named : null);
   setOrDelete(tool, 'siren', checkSiren(siren));
   setOrDelete(tool, 'duns', checkDuns(duns));
+  setOrDelete(tool, 'founded', checkFounded(founded));
+  setOrDelete(tool, 'license', checkWord(license, LICENSES, 'license'));
+  setOrDelete(tool, 'pricing', checkWord(pricing, PRICINGS, 'price'));
   const maker = checkCompany(company, tool.name);
   // The same company keeps its Wikidata number and its share
   if (company.trim() !== (old.company?.name ?? '')) setOrDelete(tool, 'company', maker ? { name: maker } : null);
@@ -243,8 +264,8 @@ export function editTool(tools, id, { name = '', repo = '', feed = '', agents = 
 
 // A tool that has only its name
 export const isBare = (tool) => tool.sources.every((s) => isOwnPress(s, tool.name));
-// A new tool from a name, feeds, GitHub repositories, the names of its agents and assistants, its company, and a color; throws an Error with a sentence for the user
-export function makeTool(tools, { name: given = '', feeds = [], repos = [], agents = [], company = '', siren = '', duns = '', color }) {
+// A new tool from a name, feeds, GitHub repositories, the names of its agents and assistants, its company, its license, its price and a color; throws an Error with a sentence for the user
+export function makeTool(tools, { name: given = '', feeds = [], repos = [], agents = [], company = '', siren = '', duns = '', founded = '', license = '', pricing = '', color }) {
   const name = checkName(tools, given);
   const id = /^[a-z]/.test(slug(name)) ? slug(name) : `t-${slug(name)}`;
   const tool = { id, name, color: COLORS[tools.length % COLORS.length], sources: [] };
@@ -260,6 +281,9 @@ export function makeTool(tools, { name: given = '', feeds = [], repos = [], agen
   if (maker) tool.company = { name: maker };
   setOrDelete(tool, 'siren', checkSiren(siren));
   setOrDelete(tool, 'duns', checkDuns(duns));
+  setOrDelete(tool, 'founded', checkFounded(founded));
+  setOrDelete(tool, 'license', checkWord(license, LICENSES, 'license'));
+  setOrDelete(tool, 'pricing', checkWord(pricing, PRICINGS, 'price'));
   const repo = tool.sources.find((s) => s.type === 'github')?.repo;
   if (repo) tool.logoUrl = accountLogo(repo);
   if (color) {

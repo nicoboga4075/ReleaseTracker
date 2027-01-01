@@ -70,15 +70,45 @@ input[type=checkbox]:indeterminate::before { content: ''; width: 8px; height: 2p
 /* The window to add or remove a tool: only when the page is opened through the app (node app.mjs) */
 .icon-button { display: grid; place-items: center; width: 32px; height: 32px; margin-left: auto; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--muted); }
 .icon-button:hover { background: var(--card); color: var(--text); }
-dialog { width: min(480px, calc(100vw - 32px)); padding: 22px 24px 24px; border: 1px solid var(--line); border-radius: 8px; background: var(--side); color: var(--text); }
+dialog { width: min(770px, calc(100vw - 32px)); padding: 22px 24px 24px; border: 1px solid var(--line); border-radius: 8px; background: var(--side); color: var(--text); }
 dialog::backdrop { background: rgb(10 13 20 / 70%); }
 .dialog-head { display: flex; align-items: center; }
 .dialog-head h2 { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 600; }
 /* A long list scrolls by itself: the form to add a tool stays in view under it (three tools and a half at least) */
-#followed { list-style: none; margin: 4px 0 0; padding: 0 10px 0 0; max-height: max(205px, calc(100vh - 865px)); overflow-y: auto; }
+/* My tools in numbers */
+#stats { display: flex; min-width: 0; margin: 14px 0 0; padding: 6px 10px; border: 0; border-radius: 4px; background: var(--card); }
+/* Columns of the same width, and digits too: the numbers are at the same distance from each other */
+#stats div { display: grid; grid-template-columns: repeat(3, 1fr); }
+#stats div + div { flex: 1; grid-template-columns: repeat(5, 1fr); margin-left: 8px; padding-left: 8px; border-left: 1px solid var(--line); }
+#stats button { padding: 4px; border: 0; border-radius: 4px; background: none; color: var(--muted); font-size: 12px; text-align: left; white-space: nowrap; }
+#stats button:hover:enabled { background: var(--hover); color: var(--text); }
+#stats button[aria-pressed=true] { background: var(--button); color: var(--text); box-shadow: inset 0 -2px var(--pop); }
+#stats button:disabled { cursor: default; }
+#stats strong { display: flex; align-items: center; gap: 6px; color: var(--text); font-size: 20px; font-weight: 600; line-height: 1.3; font-variant-numeric: tabular-nums; }
+/* The lists of the continents, the countries and the companies */
+#places { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+#stats svg { width: 18px; height: 18px; color: var(--signal); }
+#not-given { margin-top: 6px; font-size: 12px; color: var(--muted); }
+#followed { list-style: none; margin: 4px 0 0; padding: 0 10px 0 0; max-height: max(205px, calc(100vh - 925px)); overflow-y: auto; }
 #followed li { display: grid; grid-template-columns: 16px 28px minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--card); }
 #followed img { width: 26px; height: 26px; }
 #followed small { display: block; color: var(--muted); font-size: 12px; }
+#followed .flag, #company-cards .flag, #tip .flag { display: inline-block; width: auto; height: 13px; margin: 0; border-radius: 2px; vertical-align: middle; }
+#followed .maker + .flag, #company-cards .flag { margin-left: 8px; }
+#followed .people .flag, #company-cards p .flag, #tip .flag { margin: 0 0 0 5px; vertical-align: -2px; }
+.with-flags { white-space: nowrap; }
+#tip .flag { width: 20px; object-fit: contain; }
+#followed .flag + .maker { margin-left: 10px; }
+#followed .people > span:not(:last-child) { margin-right: 10px; }
+.people svg { margin-right: 4px; vertical-align: -2px; }
+.help { margin: -4px 0 -4px 2px; padding: 4px; border: 0; border-radius: 50%; background: none; color: var(--muted); line-height: 0; vertical-align: middle; }
+.people .help svg { margin: 0; color: inherit; }
+.help:hover { color: var(--text); }
+#followed .tags { display: flex; gap: 12px; white-space: nowrap; }
+.tags span { display: flex; align-items: center; gap: 4px; }
+#followed strong { margin-right: 10px; }
+.maker { display: inline-flex; vertical-align: middle; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.people svg, .tags svg, .maker svg { width: 14px; height: 14px; color: var(--signal); }
 #followed .removed img, #followed .removed .initial, #followed .removed strong { opacity: .5; }
 .remove { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; border: 0; border-radius: 4px; background: none; color: var(--muted); }
 .remove:hover { background: var(--card); color: var(--bad); }
@@ -94,7 +124,10 @@ dialog::backdrop { background: rgb(10 13 20 / 70%); }
 #add h3 { font-size: 16px; font-weight: 600; }
 #add label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
 #add input { height: 40px; padding: 0 12px; background: var(--page); border: 1.5px solid var(--line); border-radius: 4px; color: var(--text); }
-#add input:focus { border-color: var(--signal); outline: none; }
+#add select, #places select { height: 40px; width: 100%; padding: 0 8px; background: var(--page); border: 1.5px solid var(--line); border-radius: 4px; color: var(--text); font: inherit; font-size: 14px; }
+#places select { height: 36px; background: var(--card); }
+#places select:focus { border-color: var(--signal); outline: none; }
+#add input:focus, #add select:focus { border-color: var(--signal); outline: none; }
 #add .field { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
 /* Whether a field must be filled: at the end of the line of its name, above the right edge of the field */
 #add .name, #options summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -129,7 +162,8 @@ dialog::backdrop { background: rgb(10 13 20 / 70%); }
 .suggest small { grid-column: 1 / -1; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .suggest .none { padding: 4px 2px; font-size: 12px; }
 .suggest .none.bad { color: var(--bad); }
-@media (max-width: 560px) { dialog { padding: 18px 16px 20px; } .edit span { display: none; } #followed li { gap: 8px; } #add .row { flex-wrap: wrap; } #add .row input { flex-basis: calc(100% - 48px); } #add .find { width: 100%; justify-content: center; } }
+@media (max-width: 810px) { #stats { display: block; } #stats div + div { grid-template-columns: repeat(3, 1fr); margin: 6px 0 0; padding: 6px 0 0; border-left: 0; border-top: 1px solid var(--line); } }
+@media (max-width: 560px) { .maker { white-space: normal; } dialog { padding: 18px 16px 20px; } #places { grid-template-columns: minmax(0, 1fr); } #followed li { gap: 8px; } #followed .remove:not(.restore) { gap: 0; font-size: 0; } #add .row { flex-wrap: wrap; } #add .row input { flex-basis: calc(100% - 48px); } #add .find { width: 100%; justify-content: center; } }
 /* The names proposed while one is typed: above the rest of the form, which does not move */
 .names { position: relative; }
 #names { position: absolute; top: 100%; left: 0; right: 0; z-index: 2; margin-top: 4px; padding: 6px; background: var(--page); border: 1.5px solid var(--signal); border-radius: 4px; box-shadow: 0 12px 28px rgb(10 13 20 / 60%); }
@@ -149,7 +183,7 @@ dialog::backdrop { background: rgb(10 13 20 / 70%); }
 #work.good { color: var(--good); }
 #work.ask { color: var(--warn); }
 #work .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-dialog[aria-busy=true] button, dialog[aria-busy=true] input { pointer-events: none; opacity: .5; }
+dialog[aria-busy=true] button, dialog[aria-busy=true] input, dialog[aria-busy=true] select { pointer-events: none; opacity: .5; }
 
 main { min-width: 0; padding: 16px 24px 40px 28px; }
 /* News or Models: two pages of the same data */
@@ -287,7 +321,7 @@ a { color: inherit; }
 #share svg { width: 18px; height: 18px; flex: none; }
 #share .good { color: var(--good); } #share .bad { color: var(--bad); }
 /* One tooltip for the whole page, above the dialog too, in place of those of the browser */
-#tip { position: fixed; inset: auto; margin: 0; width: max-content; max-width: min(320px, calc(100vw - 16px)); padding: 8px 13px 9px; border: 1px solid #3A4560; border-radius: 8px; background: var(--deep); color: var(--text); box-shadow: 0 8px 24px rgb(5 8 15 / 55%); font: 500 12.5px/1.45 Poppins, "Segoe UI", sans-serif; overflow: visible; overflow-wrap: anywhere; text-wrap: pretty; pointer-events: none; }
+#tip { white-space: pre-line; position: fixed; inset: auto; margin: 0; width: max-content; max-width: min(320px, calc(100vw - 16px)); padding: 8px 13px 9px; border: 1px solid #3A4560; border-radius: 8px; background: var(--deep); color: var(--text); box-shadow: 0 8px 24px rgb(5 8 15 / 55%); font: 500 12.5px/1.45 Poppins, "Segoe UI", sans-serif; overflow: visible; overflow-wrap: anywhere; text-wrap: pretty; pointer-events: none; }
 #tip::after { content: ''; position: absolute; left: var(--arrow); top: -6px; width: 10px; height: 10px; margin-left: -5px; border: solid #3A4560; border-width: 1px 0 0 1px; border-radius: 2px 0 0; background: var(--deep); transform: rotate(45deg); }
 #tip.above::after { top: auto; bottom: -6px; transform: rotate(225deg); }
 @media (prefers-reduced-motion: no-preference) { #tip:popover-open { animation: tip 120ms ease-out; } @keyframes tip { from { opacity: 0; } } }

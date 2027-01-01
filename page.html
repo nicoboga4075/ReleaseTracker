@@ -51,7 +51,7 @@
   <section id="companies-view" aria-label="Companies" hidden>
     <p>The company behind each tool: the price of its share, with its lowest and highest, its CEO, its acquisitions and its listing on the stock market. The news of the last 6 months (18 for the acquisitions) is chosen by its titles: open it to check. Prices via <a href="https://finance.yahoo.com">Yahoo Finance</a>, CEOs via <a href="https://www.wikidata.org">Wikidata</a> and the <a href="https://annuaire-entreprises.data.gouv.fr">French register of companies</a>, news via <a href="https://news.google.com">Google News</a>.</p>
     <ul id="company-cards"></ul>
-    <p id="no-company" hidden>No company is known for the tools chosen.</p>
+    <p id="no-company" hidden>Nothing is known about a company for the tools chosen.</p>
   </section>
   <section id="saved-view" aria-label="Saved" hidden>
     <p>The news kept to read later, on this computer. Click the bookmark of one again to take it out.</p>
@@ -73,6 +73,13 @@
 <footer><span><svg class="i" aria-hidden="true"><use href="#i-checkmark"/></svg><output id="updated"></output></span><output id="count"></output><span>Pictures and articles via <a href="https://feedly.com">Feedly</a>, <a href="https://www.testingcatalog.com">TestingCatalog</a> and <a href="https://newsia.fr">NewsIA</a></span></footer>
 <dialog id="manager" aria-labelledby="manager-title">
   <div class="dialog-head"><h2 id="manager-title"><svg class="i" aria-hidden="true"><use href="#i-apps"/></svg>My tools</h2><button class="icon-button" type="button" id="close" title="Close" aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-dismiss"/></svg></button></div>
+  <fieldset id="stats" aria-label="My tools in numbers"></fieldset>
+  <div id="places">
+    <select id="by-continent" aria-label="Continent"></select>
+    <select id="by-country" aria-label="Country"></select>
+    <select id="by-company" aria-label="Company"></select>
+  </div>
+  <p id="not-given" hidden></p>
   <label class="search"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><input id="find-followed" type="search" placeholder="Find a tool" aria-label="Find a tool in this list" autocomplete="off" spellcheck="false"></label>
   <output id="no-followed" hidden>No tool has this name.</output>
   <div id="followed-bulk" class="bulk">
@@ -113,6 +120,18 @@
         <div class="field">
           <label class="name" for="duns">DUNS</label>
           <input id="duns" name="duns" maxlength="13" inputmode="numeric" placeholder="12-345-6789" title="The nine digits that Dun &amp; Bradstreet gives to the company" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="field">
+          <label class="name" for="founded">Founded</label>
+          <input id="founded" name="founded" maxlength="10" placeholder="2012 or 2012-09-04" title="When the company was founded, when the date found is not the right one" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="field">
+          <label class="name" for="license">License</label>
+          <select id="license" name="license"><option value="">Not given</option><option value="open-source">Open source</option><option value="proprietary">Proprietary</option></select>
+        </div>
+        <div class="field">
+          <label class="name" for="pricing">Price</label>
+          <select id="pricing" name="pricing" title="Premium: paid, without a free version"><option value="">Not given</option><option value="free">Free</option><option value="freemium">Freemium</option><option value="premium">Premium</option></select>
         </div>
       </div>
     </details>
