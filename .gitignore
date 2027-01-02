@@ -4,3 +4,5 @@ node_modules/
 tools.local.json
 saved.json
 saved.json.tmp
+notify.json
+notify.json.tmp

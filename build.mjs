@@ -678,7 +678,7 @@ function merge(list) {
   return kept;
 }
 const entries = merge(results.flatMap((r) => r.entries).sort((a, b) => b.date.localeCompare(a.date)));
-// When each one was found, for the news since the last visit. Those of a tool just added are not new,
+// When each one was found, for the news since the last visit and for the notifications. Those of a tool just added are not new,
 // nor is an old one that a source lists again
 const FOUND_DAYS = 14;
 const foundBefore = new Map(lastBuild.entries.map((e) => [key(e), e.found]));

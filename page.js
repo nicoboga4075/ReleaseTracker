@@ -1343,6 +1343,43 @@ $('stop').onclick = async () => {
     working(error.message, 'bad');
   }
 };
+// The notifications of Windows: each box is kept at once
+const TOLD = [['model', 'New models'], ['security', 'Security fixes'], ['retired', 'Retired'], ['deadline', 'What ends within 7 days'], ['ceo', 'Changes of CEO']];
+const boxesOf = (id) => [...$(id).querySelectorAll('input')];
+function paintNotify({ on, kinds, muted }) {
+  $('notify-on').checked = on;
+  $('notify-state').textContent = on ? 'On' : 'Off';
+  for (const id of ['notify-kinds', 'notify-tools']) $(id).disabled = !on;
+  for (const box of boxesOf('notify-kinds')) box.checked = kinds.includes(box.value);
+  for (const box of boxesOf('notify-tools')) box.checked = !muted.includes(box.value);
+}
+function sayNotify(text, kind) {
+  $('notify-work').textContent = text;
+  $('notify-work').className = kind;
+}
+async function saveNotify() {
+  const valuesIf = (id, isOn) => boxesOf(id).filter((b) => b.checked === isOn).map((b) => b.value);
+  try {
+    paintNotify(await ask('PUT', '/api/notify', { on: $('notify-on').checked, kinds: valuesIf('notify-kinds', true), muted: valuesIf('notify-tools', false) }));
+    sayNotify('', '');
+  } catch (error) {
+    sayNotify(error.message, 'bad');
+  }
+}
+async function readNotify() {
+  const choices = await ask('GET', '/api/notify').catch(() => null);
+  if (!choices?.isAvailable) return;
+  const box = (value, name) => el('label', {}, el('input', { type: 'checkbox', value, onchange: saveNotify }), name);
+  $('notify-kinds').append(...TOLD.map(([id, name]) => box(id, name)));
+  $('notify-tools').append(...tools.map((t) => box(t.id, t.name)));
+  $('notify-on').onchange = saveNotify;
+  paintNotify(choices);
+  $('notify').hidden = false;
+}
+$('notify-test').onclick = async () => {
+  sayNotify('Sending…', '');
+  await ask('POST', '/api/notify/test').then(() => sayNotify('Sent: look at the corner of the screen, or press Windows + N.', 'good'), (error) => sayNotify(error.message, 'bad'));
+};
 // The tooltips: the title of an element moves to data-tip, so that the browser does not show its own
 const tip = $('tip');
 let tipOf = null;
@@ -1401,4 +1438,5 @@ showView();
 if (location.protocol !== 'file:') {
   watchApp();
   void readSaved();
+  void readNotify();
 }

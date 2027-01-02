@@ -127,6 +127,7 @@ The gear next to **Tools** opens **My tools**, the list of all of them, with its
 - When the company of a new tool is already followed (Google, with Gemini), the page asks first. Added anyway, the tools share one card on the Companies page.
 - **Edit** changes the name of a tool, its repository, its feed, its agents, its company, its SIREN, its DUNS number, its president or the founding date of its company (`2012` or `2012-09-04`, before the one found: Legal2Digital is older than its entry in the French register). Its other sources stay the same. When a new address cannot be read, the tool stays as it was.
 - **Remove** stops following a tool, and it goes to the end of the list: **Add back** follows it again, as it was. **Forget** takes away for good a tool that you had added.
+- **Notifications**, off at first and for Windows only, tells what is important even when the page is closed: new models, security fixes, what is retired, what ends within 7 days and the changes of CEO, for the tools chosen. The app must be running; an update sends one notification at most, and a click on it opens the page. **Windows + N** opens the notification center of Windows, with those that were missed. The choices are in `notify.json`, on this computer (Git ignores it). The first one writes the name and the icon of Release Tracker in the registry of your account (`HKCU\Software\Classes\AppUserModelId\ReleaseTracker`).
 - **Update now** reads every tool again at once.
 - **Stop the app** stops the app and closes its port.
 

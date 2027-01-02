@@ -8,6 +8,7 @@ import { createServer } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { nameCompany, namesLike, priceOf } from './company-lib.mjs';
+import { changeChoices, isAvailable, notifyNews, readChoices, sendTest } from './notify-lib.mjs';
 import { cleaned, readSaved, saveEntry, unsaveEntry } from './saved-lib.mjs';
 import { discover, iconOf, iconOfCompany } from './site-lib.mjs';
 import { asideTools, complete, editTool, fieldsOf, forgetTool, isBare, makeTool, pressSource, readTools, removedTools, removeTools, restoreTool, sameCompany, saveTools } from './tools-lib.mjs';
@@ -51,6 +52,16 @@ function runBuild(only) {
   });
 }
 
+const readBuild = async () => JSON.parse(await readFile(join(DIST, 'data.json'), 'utf8'));
+// Tells Windows what is important in the last build; a notification that fails does not stop the app
+async function tellNews(isQuiet) {
+  try {
+    await notifyNews(await readBuild(), address(), isQuiet);
+  } catch (error) {
+    console.error(`The notification was not sent: ${error.message}`);
+  }
+}
+
 // While the app runs, the page reads every tool again when its last build is an hour old:
 // at the start, then every 10 minutes it checks (a computer that wakes up catches up at once)
 const REFRESH = 60 * 60_000;
@@ -62,6 +73,8 @@ async function refresh() {
   try {
     const { error } = await build();
     if (error) console.error('The page could not be updated: the app tries again in 10 minutes.');
+    // One source that does not answer is an error too, but the others can have news
+    await tellNews(false);
   } catch (error) {
     console.error(`The page could not be updated: ${error.message}. The app tries again in 10 minutes.`);
   } finally {
@@ -271,6 +284,7 @@ function stop(res) {
 async function updateNow(res) {
   const before = await builtAt().catch(() => 0);
   const { log } = await build();
+  await tellNews(true);
   // One source that does not answer is an error of the build, but the page was built: it names this source
   if (await builtAt().catch(() => 0) > before) return send(res, 200, { updated: true });
   console.error(log);
@@ -347,6 +361,25 @@ async function savedNews(req, res) {
   return send(res, 200, { saved: req.method === 'PUT' });
 }
 
+// The notifications: what the user wants to be told, and a first one to see that they work
+async function changeNotify(req, res) {
+  if (!isAvailable) return send(res, 400, { error: 'The notifications need Windows.' });
+  try {
+    return send(res, 200, await changeChoices(await readBody(req), await readBuild()));
+  } catch (error) {
+    return send(res, 400, { error: error.message });
+  }
+}
+async function testNotify(req, res) {
+  if (!isAvailable) return send(res, 400, { error: 'The notifications need Windows.' });
+  try {
+    await sendTest(address());
+    return send(res, 200, { sent: true });
+  } catch (error) {
+    return send(res, 502, { error: error.message });
+  }
+}
+
 const SEARCHES = { feeds: searchFeeds, names: searchNames, icon: searchIcon };
 // The requests that do not change the tools: an update under way does not refuse them
 const ANSWERS = {
@@ -358,6 +391,9 @@ const ANSWERS = {
   'GET /api/saved': savedNews,
   'PUT /api/saved': savedNews,
   'DELETE /api/saved': savedNews,
+  'GET /api/notify': async (req, res) => send(res, 200, await readChoices()),
+  'PUT /api/notify': changeNotify,
+  'POST /api/notify/test': testNotify,
 };
 async function api(req, res) {
   if (req.method !== 'GET' && !fromPage(req)) return send(res, 403, { error: 'Only the Release Tracker page can change the tools.' });
@@ -431,7 +467,7 @@ const listen = (wanted) => new Promise((resolve, reject) => {
 });
 
 // The files of the app itself: build.mjs and the page (page.html, page.css, page.js) are read again at each build, these only when the app starts
-const CODE = ['app.mjs', 'company-lib.mjs', 'saved-lib.mjs', 'site-lib.mjs', 'tools-lib.mjs'].map((name) => join(ROOT, name));
+const CODE = ['app.mjs', 'company-lib.mjs', 'notify-lib.mjs', 'saved-lib.mjs', 'site-lib.mjs', 'tools-lib.mjs'].map((name) => join(ROOT, name));
 const isValid = (path) => new Promise((resolve) => {
   execFile(process.execPath, ['--check', path], { windowsHide: true }, (error) => resolve(!error));
 });

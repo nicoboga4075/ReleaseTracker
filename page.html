@@ -162,6 +162,15 @@
       <button class="button" type="button" id="cancel" hidden><svg class="i" aria-hidden="true"><use href="#i-dismiss"/></svg>Cancel</button>
     </div>
   </form>
+  <details id="notify" hidden>
+    <summary><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg>Notifications <span id="notify-state" class="need"></span></summary>
+    <label class="switch"><input id="notify-on" type="checkbox">Tell me in Windows what is important, even when the page is closed</label>
+    <p class="hint">The app must be running: it looks for news every hour. Missed one? <kbd>Windows</kbd> + <kbd>N</kbd> opens the notification center.</p>
+    <fieldset id="notify-kinds"><legend>About</legend></fieldset>
+    <fieldset id="notify-tools"><legend>For these tools</legend></fieldset>
+    <button id="notify-test" class="button" type="button"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg>Send a test</button>
+    <output id="notify-work"></output>
+  </details>
   <output id="work"></output>
   <button id="update" class="button" type="button" title="Read every tool again, without waiting for the next hour" hidden><svg class="i" aria-hidden="true"><use href="#i-arrow_reset"/></svg>Update now</button>
   <button id="stop" class="button" type="button" title="Close the app: double-click Release Tracker to start it again" hidden><svg class="i" aria-hidden="true"><use href="#i-prohibited"/></svg>Stop the app</button>
