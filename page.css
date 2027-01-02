@@ -246,6 +246,15 @@ main { min-width: 0; padding: 16px 24px 40px 28px; }
 .who .new { margin-left: auto; }
 .chip.retired { color: inherit; }
 .chip.retired svg.i { color: var(--no); stroke: currentColor; stroke-width: 1; }
+/* The version that the user has */
+button.chip { border: 0; font-size: inherit; }
+button.chip:disabled { cursor: default; }
+.used .chip svg.i { margin: 0 -2px 0 5px; color: var(--muted); }
+#cards .used span { flex-basis: 100%; }
+.used .good { color: var(--good); } .used .near { color: var(--warn); } .used .bad { color: var(--bad); }
+.version-form { display: flex; flex-wrap: wrap; gap: 6px; }
+.version-form input { width: 120px; height: 28px; padding: 0 8px; background: var(--page); border: 1.5px solid var(--line); border-radius: 4px; }
+.version-form output { flex-basis: 100%; }
 .chip:hover { background: var(--hover); }
 /* Companies: one card per company, with its share, its CEO and its news */
 #companies-view > p { color: var(--muted); }

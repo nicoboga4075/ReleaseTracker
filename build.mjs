@@ -9,6 +9,7 @@ import { coinsOf, companyOf, isSoftware, lowerWords, oneOf, originOf, priceOf, s
 import { deadlinesOf, lifecycleOf, productNamed } from './deadlines-lib.mjs';
 import { articlesOf, catalogOf, hasDomain, productsOfSite, productsOfWikipedia, siteOfProduct } from './site-lib.mjs';
 import { readTools } from './tools-lib.mjs';
+import { usedOf } from './used-lib.mjs';
 
 // The version of the app, as on its GitHub release: the one of package.json
 const { version: VERSION } = JSON.parse(await readFile(new URL('./package.json', import.meta.url), 'utf8'));
@@ -563,10 +564,11 @@ async function originFor({ id, name, country }, given, company) {
 async function lifecycleFor({ id, name, endoflife }) {
   const last = lastBuild.tools.find((t) => t.id === id)?.lifecycle;
   const of = endoflife ?? name;
-  if (last?.of === of && now - new Date(last.at) < 864e5) return last;
+  // One read before its lines of versions were kept is asked again
+  if (last?.of === of && last.lines && now - new Date(last.at) < 864e5) return last;
   try {
     const product = endoflife ?? await productNamed(name, (url) => once(url, () => get(url)).then((res) => res.clone()));
-    return { at: now.toISOString(), of, ...(product ? await lifecycleOf(product, name, get) : { list: [] }) };
+    return { at: now.toISOString(), of, ...(product ? await lifecycleOf(product, name, get) : { list: [], lines: [] }) };
   } catch (error) {
     warn(`${name}, the end of its versions: ${error.message}`);
     return last?.of === of ? last : undefined;
@@ -586,7 +588,7 @@ function keepLastNews(id, found) {
 const results = await Promise.all(TOOLS.map(async ({ sources, logo, logoUrl, agents, models: _, found: isFound, company: given, ...tool }) => {
   const kept = only && !only.includes(tool.id) && last.tools.find((t) => t.id === tool.id);
   if (kept) {
-    return { tool: { ...kept, name: tool.name, color: tool.color, license: tool.license, pricing: tool.pricing, founded: tool.founded, president: tool.president, creators: tool.creators, country: tool.country, isWhite: tool.isWhite }, entries: newsIn(last, tool.id) };
+    return { tool: { ...kept, name: tool.name, color: tool.color, license: tool.license, pricing: tool.pricing, founded: tool.founded, president: tool.president, creators: tool.creators, country: tool.country, isWhite: tool.isWhite, used: tool.used }, entries: newsIn(last, tool.id) };
   }
   const found = new Map();
   const failed = [];
@@ -815,24 +817,30 @@ function release(e) {
   const pre = PREVIEW.test(tail);
   const lts = e.title.includes('(LTS)') ? ' LTS' : '';
   return {
-    name: m.text + (pre ? tail : '') + lts, date: e.date, url: e.url, pre: pre || e.type === 'beta',
+    name: m.text + (pre ? tail : '') + lts, date: e.date, url: e.url, pre: pre || e.type === 'beta', isSecurity: e.type === 'security',
     parts: m.parts, prefix: e.title.slice(0, m.index).replaceAll(/\d+/g, '#'),
   };
 }
-function releasesOf(list) {
+// Those of what the tool numbers, the newest first
+function releasesIn(list) {
   const all = list.map(release).filter(Boolean);
   const counts = new Map();
   // A repository can number two things (Megatron Core 0.21.0, and 26.09-alpha.rc3): the one with the most stable releases
   const finished = all.filter((r) => !r.pre);
   for (const r of finished.length ? finished : all) counts.set(r.prefix, (counts.get(r.prefix) ?? 0) + 1);
   const prefix = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
-  const mine = all.filter((r) => r.prefix === prefix).sort((a, b) => newer(b, a));
+  return all.filter((r) => r.prefix === prefix).sort((a, b) => newer(b, a));
+}
+// Lines by major version (.NET 10, Node.js 24), or by minor one when those of these months share it (Python 3.14)
+const lineSince = () => new Date(now - LINE_DAYS * 864e5).toISOString().slice(0, 10);
+const isMinorLine = (stable) => new Set(stable.filter((r) => r.date >= lineSince()).map((r) => r.parts[0])).size === 1;
+function releasesOf(list) {
+  const mine = releasesIn(list);
   const stable = mine.filter((r) => !r.pre);
   const latest = stable[0];
   if (!latest) return null;
-  const since = new Date(now - LINE_DAYS * 864e5).toISOString().slice(0, 10);
-  // Lines by major version (.NET 10, Node.js 24), or by minor one when they share it (Python 3.14)
-  const oneMajor = new Set(stable.filter((r) => r.date >= since).map((r) => r.parts[0])).size === 1;
+  const since = lineSince();
+  const oneMajor = isMinorLine(stable);
   const line = (r) => (oneMajor ? `${r.parts[0]}.${r.parts[1]}` : `${r.parts[0]}`);
   const lines = new Map();
   for (const r of stable) if (!lines.has(line(r))) lines.set(line(r), r);
@@ -952,7 +960,14 @@ function agentsOf({ id, name: toolName, sources, agents = [] }, { press, company
 }
 // Azure, on a site of Microsoft: the press about it names the models of others (MAI Code 2, Windows 11)
 const isProduct = ({ name, site }, company) => Boolean(site && company && company.name !== name && hasDomain(site, company.name));
-const tools = results.map((r, i) => ({ ...r.tool, versions: versionsOf(r.tool, { models: !isProduct(r.tool, TOOLS[i].company), ...TOOLS[i] }), agents: agentsOf(TOOLS[i], r.tool), deadlines: deadlinesOf(entries.filter((e) => e.tool === r.tool.id), r.tool.lifecycle, now) }));
+// The version that the user has, among the releases of the tool
+function usedIn({ id, used, lifecycle }) {
+  if (!used) return undefined;
+  const releases = releasesIn(entries.filter((e) => e.tool === id && ['update', 'security', 'beta'].includes(e.type))).filter((r) => !r.pre);
+  return usedOf(used, { lines: lifecycle?.lines, releases, isMinor: isMinorLine(releases) });
+}
+for (const r of results) r.tool.used = usedIn(r.tool);
+const tools = results.map((r, i) => ({ ...r.tool, versions: versionsOf(r.tool, { models: !isProduct(r.tool, TOOLS[i].company), ...TOOLS[i] }), agents: agentsOf(TOOLS[i], r.tool), deadlines: deadlinesOf(entries.filter((e) => e.tool === r.tool.id), r.tool.lifecycle, now, r.tool.used) }));
 
 const icons = new URL('./assets/icons/', import.meta.url);
 const symbols = await Promise.all((await readdir(icons)).filter((f) => f.endsWith('.svg')).map(async (file) => {

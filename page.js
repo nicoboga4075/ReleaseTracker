@@ -159,6 +159,10 @@ $('theme').onclick = () => {
 };
 paintTheme();
 
+// The time of the build that the app gave; null until it answers
+let built = null;
+let isAppThere = false;
+
 // The last visit: the page remembers when it was last used. After half an hour without a move, the next one is a new visit,
 // and the news found since then are marked; a page that reloads by itself is not a visit
 const BREAK = 30 * 60_000;
@@ -427,9 +431,9 @@ function openShare(button, { title, url }) {
 }
 // The line of a fact, on the pages This week and Deadlines: its day, its tool, what it is and its link
 const shortDay = (date) => format(date, { day: 'numeric', month: 'short' });
-function factRow({ t, date, note, isNear, name, url, by = t.name, what, actions = [] }) {
+function factRow({ t, date, day = shortDay(date), note, isNear, name, url, by = t.name, what, actions = [] }) {
   return el('li', { className: `t-${t.id}` },
-    el('time', { dateTime: date }, shortDay(date), ...(note ? [el('small', { className: isNear ? 'near' : '', textContent: note })] : [])),
+    el('time', { dateTime: date }, day, ...(note ? [el('small', { className: isNear ? 'near' : '', textContent: note })] : [])),
     logo(t),
     el('span', {}, el('a', { href: url, target: '_blank', rel: 'noopener', textContent: name }), el('small', { textContent: by })),
     el('span', { className: 'what', textContent: what ?? '' }), ...actions);
@@ -513,16 +517,32 @@ const NEAR = 30;
 function deadlineRow(d) {
   const days = Math.round((Date.parse(d.date) - Date.parse(today())) / DAY);
   const note = days > NEAR * 3 ? '' : new Intl.RelativeTimeFormat('en-GB', { numeric: 'auto' }).format(days, 'day');
-  return factRow({ ...d, note, isNear: days <= NEAR && d.kind !== 'earliest', what: ENDS[d.kind], actions: [calendarButton(d)] });
+  return factRow({ ...d, by: d.isUsed ? `${d.t.name}, your version` : d.t.name, note, isNear: days <= NEAR && d.kind !== 'earliest', what: ENDS[d.kind], actions: [calendarButton(d)] });
+}
+// Your versions, at the top: until when each one gets fixes, the first to end first, with those that no longer get any
+function usedRow({ t, used, date, kind }) {
+  const days = Math.round((Date.parse(date) - Date.parse(today())) / DAY);
+  const isOver = days < 0;
+  const d = { t, date, kind, name: `${t.lifecycle.label} ${used.version}`, url: t.lifecycle.url };
+  const note = Math.abs(days) > NEAR * 3 ? '' : new Intl.RelativeTimeFormat('en-GB', { numeric: 'auto' }).format(days, 'day');
+  return factRow({ ...d, day: fullDay(date), note, isNear: days <= NEAR, by: sinceUsed(used)[0], what: isOver ? 'No longer gets any fix' : ENDS[kind], actions: isOver ? [] : [calendarButton(d)] });
+}
+function usedEnds(list) {
+  return list.filter((t) => t.used?.support || t.used?.fixes).map((t) => {
+    const { fixes, support } = t.used;
+    const isFixed = fixes && fixes >= today();
+    return { t, used: t.used, kind: isFixed ? 'fixes' : 'support', date: isFixed ? fixes : support ?? fixes };
+  }).filter((d) => isFactFound('deadlines', { ...d, name: `${d.t.lifecycle.label} ${d.used.version}`, what: 'Your version' })).sort((a, b) => a.date.localeCompare(b.date));
 }
 let deadlines = [];
 function showDeadlines() {
   const months = new Map();
   deadlines = deadlinesIn(toolsChosen()).filter((o) => isFactFound('deadlines', { ...o, what: ENDS[o.kind] }));
   for (const d of deadlines) months.set(d.date.slice(0, 7), [...(months.get(d.date.slice(0, 7)) ?? []), d]);
-  $('deadlines-list').replaceChildren(...[...months].map(([month, list]) => factList(format(month, { month: 'long', year: 'numeric' }), list.map(deadlineRow))));
+  const own = usedEnds(toolsChosen());
+  $('deadlines-list').replaceChildren(...(own.length ? [factList('Your versions', own.map(usedRow))] : []), ...[...months].map(([month, list]) => factList(format(month, { month: 'long', year: 'numeric' }), list.map(deadlineRow))));
   $('deadlines-file').disabled = !deadlines.length;
-  sayNone('no-deadline', 'deadlines', months.size, 'No date is known for the tools chosen.');
+  sayNone('no-deadline', 'deadlines', months.size + own.length, 'No date is known for the tools chosen.');
 }
 
 $('deadlines-file').onclick = () => saveCalendar(deadlines, 'release-tracker-deadlines');
@@ -611,6 +631,59 @@ function agentTip(a, creator) {
   return creator ? `Created by ${creator}. ${news}` : news;
 }
 const agentChip = (a, creator) => el('a', { href: a.url, target: '_blank', rel: 'noopener', className: a.retired ? 'chip retired' : 'chip', title: agentTip(a, creator) }, ...(isNewAgent(a) ? [icon('flash')] : []), ...(a.retired ? [icon('dismiss')] : []), a.name);
+// The version that the user has: what came out since in its line, and until when it gets fixes
+const fullDay = (date) => format(date, { day: 'numeric', month: 'short', year: 'numeric' });
+function sinceUsed({ version, line, isWhole, latest, gap, later, security, isCounted }) {
+  if (!latest) return ['No release of this version is known.', ''];
+  if (!isWhole) return [`Newest of ${line ?? version}: ${latest.name}`, ''];
+  if (!gap) return ['Up to date', 'good'];
+  if (gap < 0) return [`Newer than the newest one known, ${latest.name}: check it`, 'near'];
+  const fixes = security.length ? `, ${security.length} with security fixes` : '';
+  const least = isCounted ? '' : 'at least ';
+  const releases = later === 1 ? 'release' : 'releases';
+  const count = later ? `: ${least}${later} ${releases} since${fixes}` : '';
+  return [`${latest.name} is out${count}`, security.length ? 'bad' : 'near'];
+}
+function endOfUsed({ fixes, support }) {
+  if (support && support < today()) return [`No longer gets any fix since ${fullDay(support)}`, 'bad'];
+  const until = support ? `, security fixes until ${fullDay(support)}` : '';
+  if (fixes && fixes >= today()) return [`Fixes until ${fullDay(fixes)}${until}`, ''];
+  return support ? [`Security fixes until ${fullDay(support)}`, ''] : null;
+}
+// The field to give this version, in the card of the tool; empty, it takes the version away
+function askVersion(t, row) {
+  const input = el('input', { value: t.used?.version ?? '', placeholder: '3.13.5', maxLength: 20, autocomplete: 'off', spellcheck: false });
+  input.setAttribute('aria-label', `The version of ${t.name} that you use`);
+  const save = el('button', { type: 'submit', className: 'chip' }, 'Save');
+  const answer = el('output');
+  const form = el('form', { className: 'version-form' }, input, save, answer);
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    save.disabled = true;
+    answer.className = '';
+    answer.textContent = 'Saving\u2026';
+    try {
+      // The page then reloads by itself, as after every build
+      await ask('PUT', `/api/tools/${t.id}/version`, { version: input.value });
+    } catch (error) {
+      answer.className = 'bad';
+      answer.textContent = error.message;
+      save.disabled = false;
+    }
+  };
+  row.replaceChildren(form);
+  input.focus();
+}
+function usedRows(t) {
+  const hasVersions = t.used || t.versions?.kind === 'releases' || t.versions?.version;
+  if (!hasVersions || (!isAppThere && !t.used)) return [];
+  const row = el('dd', { className: 'used' });
+  const change = el('button', { type: 'button', className: 'chip', onclick: () => askVersion(t, row) }, ...(t.used ? [t.used.version, icon('edit')] : ['Which one do you use?']));
+  if (t.used) change.title = 'Change the version that you use';
+  change.disabled = !isAppThere;
+  row.append(change, ...(t.used ? [sinceUsed(t.used), endOfUsed(t.used)].filter(Boolean).map(([text, className]) => el('span', { className, textContent: text })) : []));
+  return [el('dt', { textContent: 'Your version' }), row];
+}
 function modelCard(t) {
   const v = t.versions;
   const card = el('li', { className: `t-${t.id}` }, el('div', { className: 'who' }, logo(t), el('span', { textContent: t.name }), ...(v?.latest && isWithin(v.latest.date, 7) ? [newBadge('Out in the last 7 days')] : [])));
@@ -619,7 +692,7 @@ function modelCard(t) {
   const agents = [...(t.agents ?? [])].sort((a, b) => rank(a) - rank(b));
   if (v?.latest) card.append(el('h3', {}, away(v.latest)), el('p', { className: 'when', textContent: `${KINDS[v.kind][0]}. ${outOn(v.latest)}` }));
   else if (!agents.length) card.append(el('p', { className: 'when', textContent: 'No model, agent or version found in its news yet.' }));
-  const rows = [];
+  const rows = usedRows(t);
   if (v?.others.length) rows.push(el('dt', { textContent: KINDS[v.kind][1] }), el('dd', {}, ...v.others.map((o) => away(o, 'chip'))));
   if (v?.preview) rows.push(el('dt', { textContent: 'Coming next' }), el('dd', {}, away(v.preview, 'chip')));
   if (v?.version) rows.push(el('dt', { textContent: 'Newest version' }), el('dd', {}, away(v.version, 'chip')));
@@ -1399,7 +1472,6 @@ $('add').onsubmit = (event) => {
 // The buttons that change the tools show only when the app answers
 // The page listens to the app: it reloads itself when the page was built again (a tool added
 // elsewhere, the news of the day), when the app starts again after it stopped, or when it is started again
-let built = null;
 let stopped = false;
 function showStopped() {
   if (stopped) return;
@@ -1407,6 +1479,8 @@ function showStopped() {
   showUpdating(false);
   if ($('manager').open) $('manager').close();
   $('manage').hidden = true;
+  isAppThere = false;
+  showModels();
   paintTools();
   const text = el('p', { textContent: 'The app is stopped. The news stay readable here; this page reloads by itself when you double-click Release Tracker on the Desktop.' });
   $('failed').prepend(el('output', { className: 'note stopped' }, icon('checkmark'), text));
@@ -1422,6 +1496,8 @@ function watchApp() {
     }
     if (built === null) {
       $('manage').hidden = false;
+      isAppThere = true;
+      showModels();
       paintTools();
       $('update').hidden = false;
       $('stop').hidden = false;

@@ -12,7 +12,7 @@ import { changeChoices, changeWords, isAvailable, notifyNews, readChoices, sendT
 import { cleaned, readSaved, saveEntry, unsaveEntry } from './saved-lib.mjs';
 import { discover, iconOf, iconOfCompany } from './site-lib.mjs';
 import { canStart, setStartup, startsWithWindows } from './startup-lib.mjs';
-import { asideTools, complete, editTool, fieldsOf, forgetTool, isBare, makeTool, pressSource, readTools, removedTools, removeTools, restoreTool, sameCompany, saveTools } from './tools-lib.mjs';
+import { asideTools, complete, editTool, fieldsOf, forgetTool, isBare, makeTool, pressSource, readTools, removedTools, removeTools, restoreTool, sameCompany, saveTools, setUsed } from './tools-lib.mjs';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 const DIST = join(ROOT, 'dist');
@@ -233,6 +233,19 @@ async function changeTool(req, res, tools, id) {
   return send(res, 200, { name: tool.name, failed });
 }
 
+// The version of a tool that the user has: the page is built again from the last news, and the tool read only when its lines of versions are not known yet
+async function changeVersion(req, res, tools, id) {
+  if (!tools.some((t) => t.id === id)) return send(res, 404, { error: 'This tool is no longer followed.' });
+  try {
+    await setUsed(tools, id, (await readBody(req)).version);
+  } catch (error) {
+    return send(res, 400, { error: error.message });
+  }
+  const isKnown = (await readBuild()).tools.find((t) => t.id === id)?.lifecycle?.lines;
+  await build(isKnown ? [] : [id]);
+  return send(res, 200, { changed: true });
+}
+
 async function stopFollowing(res, tools, id) {
   const tool = tools.find((t) => t.id === id);
   if (!tool) return send(res, 404, { error: 'This tool is no longer followed.' });
@@ -300,6 +313,7 @@ const CHANGES = [
   ['POST', /^\/api\/stop$/, ({ res }) => stop(res)],
   ['DELETE', /^\/api\/tools\/([a-z0-9-]+)$/, ({ res, tools, id }) => stopFollowing(res, tools, id)],
   ['PUT', /^\/api\/tools\/([a-z0-9-]+)$/, ({ req, res, tools, id }) => changeTool(req, res, tools, id)],
+  ['PUT', /^\/api\/tools\/([a-z0-9-]+)\/version$/, ({ req, res, tools, id }) => changeVersion(req, res, tools, id)],
   ['POST', /^\/api\/tools\/([a-z0-9-]+)\/restore$/, ({ res, tools, id }) => followAgain(res, tools, id)],
   ['DELETE', /^\/api\/removed\/([a-z0-9-]+)$/, ({ res, id }) => forget(res, id)],
 ];
@@ -488,7 +502,7 @@ const listen = (wanted) => new Promise((resolve, reject) => {
 });
 
 // The files of the app itself: build.mjs and the page (page.html, page.css, page.js) are read again at each build, these only when the app starts
-const CODE = ['app.mjs', 'company-lib.mjs', 'notify-lib.mjs', 'saved-lib.mjs', 'site-lib.mjs', 'startup-lib.mjs', 'tools-lib.mjs', 'words-lib.mjs'].map((name) => join(ROOT, name));
+const CODE = ['app.mjs', 'company-lib.mjs', 'notify-lib.mjs', 'saved-lib.mjs', 'site-lib.mjs', 'startup-lib.mjs', 'tools-lib.mjs', 'used-lib.mjs', 'words-lib.mjs'].map((name) => join(ROOT, name));
 const isValid = (path) => new Promise((resolve) => {
   execFile(process.execPath, ['--check', path], { windowsHide: true }, (error) => resolve(!error));
 });

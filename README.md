@@ -66,6 +66,7 @@ The newest model or version of each tool, with its agents and products.
 - A red cross marks the agents, products and features retired or renamed in the last 6 months, as the titles of the release notes say (Claude Dispatch, ChatGPT Atlas, Claude Workbench, now Playground). They come last.
 - When a specialised model comes out after a higher number of the same name (GPT-6.2 Cyber after GPT-6.3 Astra), the higher number stays first.
 - Beside the newest one: the other recent models, the other lines still maintained (Python 3.14, .NET 10, Node.js 24) and the next preview.
+- **Your version**: give the one that you use (3.13.5, or 3.13 for its line). The card then says how many releases came out since in the same line, which ones fix security when the release notes say it (those of Python never do), and until when it gets fixes, by endoflife.date. It is kept in `tools.local.json`, under `"used"`.
 - The agents, assistants and products of a tool (Claude Code, Codex, Gemini Spark) are under its models. Each has a link to the last piece of news that names it, when there is one in the last 6 months. One that no news names yet can be written in **More options**: when it has its own site, signed by the company, it is found and linked (Lauria, of Legal2Digital).
 
 Where the models come from depends on the tool:
@@ -80,6 +81,7 @@ Where the models come from depends on the tool:
 
 What ends, month by month: the versions that will only get security fixes, then no fix at all, and the models and features to be retired. The days left are in orange under 30 days.
 
+- **Your versions** come first, for the tools whose version you gave on the Models page, those that no longer get any fix too. Below, and in the notifications, only the line of this version then counts for the tool.
 - **The calendar button** of a date adds it to Google Calendar or Outlook.com, or gives a file (`.ics`) for the other calendars, with a reminder a week before. **Export the dates** puts all those of the page in one file. It is a copy: a date that changes later must be added again.
 - The dates come from [endoflife.date](https://endoflife.date), read once a day, and from the release notes that announce an end with its day ("turns off in January"). Gemini has only the second ones.
 - **Not retired before this day** is the earliest date that Anthropic gives for a model, not an announced end.

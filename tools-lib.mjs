@@ -1,7 +1,8 @@
 // The list of tools, shared by build.mjs, tools.mjs (command line) and app.mjs (the page): tools.json gives the tools of
 // the repository, tools.local.json (not in git) the tools added and removed on this computer, and those set aside:
-// added here, then removed, kept with their settings until they are added back or forgotten.
+// added here, then removed, kept with their settings until they are added back or forgotten. It also gives the versions that the user has.
 import { readFile, writeFile } from 'node:fs/promises';
+import { checkVersion } from './used-lib.mjs';
 
 const SHARED = new URL('./tools.json', import.meta.url);
 const LOCAL = new URL('./tools.local.json', import.meta.url);
@@ -13,9 +14,9 @@ const readShared = async () => JSON.parse(await readFile(SHARED, 'utf8'));
 // What this computer adds and removes; nothing when tools.local.json does not exist
 async function readLocal() {
   try {
-    return { added: [], removed: [], aside: [], ...JSON.parse(await readFile(LOCAL, 'utf8')) };
+    return { added: [], removed: [], aside: [], used: {}, ...JSON.parse(await readFile(LOCAL, 'utf8')) };
   } catch (error) {
-    if (error.code === 'ENOENT') return { added: [], removed: [], aside: [] };
+    if (error.code === 'ENOENT') return { added: [], removed: [], aside: [], used: {} };
     throw new Error(`tools.local.json could not be read: ${error.message}`);
   }
 }
@@ -28,14 +29,20 @@ function union(shared, { added, removed }) {
   const kept = shared.map((t) => added.find((a) => a.id === t.id) ?? (hidden.has(t.id) ? null : t)).filter(Boolean);
   return [...kept, ...added.filter((t) => !isShared(t))];
 }
-export const readTools = async () => union(await readShared(), await readLocal());
+// The version that the user has is kept apart, so that a tool of tools.json stays the same as there
+const withUsed = (tools, used) => tools.map((t) => (used[t.id] ? { ...t, used: used[t.id] } : t));
+export async function readTools() {
+  const local = await readLocal();
+  return withUsed(union(await readShared(), local), local.used);
+}
 
 // The tools added here, then removed
 export const asideTools = async () => (await readLocal()).aside;
 // The tools that are not followed on this computer and can be restored: those of tools.json, then those set aside
 export async function removedTools() {
   const tools = await readTools();
-  return [...(await readShared()).filter((t) => !tools.some((o) => o.id === t.id)), ...await asideTools()];
+  const shared = (await readShared()).filter((t) => !tools.some((o) => o.id === t.id));
+  return [...withUsed(shared, (await readLocal()).used), ...await asideTools()];
 }
 
 // Writes what differs from tools.json in tools.local.json: tools.json never changes.
@@ -44,9 +51,12 @@ export async function saveTools(tools, asideNow) {
   const shared = await readShared();
   const aside = (asideNow ?? await asideTools()).filter((t) => !tools.some((o) => o.id === t.id));
   const same = new Set(shared.map((t) => JSON.stringify(t)));
-  const added = tools.filter((t) => !same.has(JSON.stringify(t)));
+  const added = tools.map(({ used: _, ...t }) => t).filter((t) => !same.has(JSON.stringify(t)));
+  // One of tools.json that is removed keeps its version, for the day when it is added back
+  const before = Object.entries((await readLocal()).used).filter(([id]) => shared.some((t) => t.id === id) && !tools.some((t) => t.id === id));
+  const used = Object.fromEntries([...before, ...tools.filter((t) => t.used).map((t) => [t.id, t.used])]);
   const removed = shared.map((t) => t.id).filter((id) => !tools.some((t) => t.id === id));
-  await writeFile(LOCAL, `${JSON.stringify({ added, removed, ...(aside.length && { aside }) }, null, 2)}\n`);
+  await writeFile(LOCAL, `${JSON.stringify({ added, removed, ...(aside.length && { aside }), ...(Object.keys(used).length && { used }) }, null, 2)}\n`);
 }
 
 export const findTool = (tools, word) => tools.findIndex((t) => t.id === slug(word) || t.name.toLowerCase() === word.trim().toLowerCase());
@@ -186,6 +196,15 @@ function checkWord(given, words, what) {
   const word = given.trim().toLowerCase();
   if (word && !words.includes(word)) throw new Error(`${given.trim()} is not a ${what}: choose ${words.slice(0, -1).join(', ')} or ${words.at(-1)}.`);
   return word;
+}
+
+// The version of a tool that the user has; nothing takes it away
+export async function setUsed(tools, id, version) {
+  const used = checkVersion(version);
+  await saveTools(tools.map(({ used: before, ...t }) => {
+    const own = t.id === id ? used : before;
+    return own ? { ...t, used: own } : t;
+  }));
 }
 
 // The names of a company: Alphabet (Google) is also Alphabet, and Google

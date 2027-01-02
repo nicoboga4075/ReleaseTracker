@@ -17,10 +17,13 @@ export async function lifecycleOf(product, tool, get) {
   const label = result.label.endsWith(tool) ? tool : result.label;
   const list = result.releases.flatMap((r) => {
     const name = isModels ? r.label : `${label} ${r.label}`;
+    const { name: line } = r;
     if (isModels) return r.eolFrom ? [{ name, date: r.eolFrom, kind: r.eoasFrom ? 'model' : 'earliest' }] : [];
-    return [r.eoasFrom && { name, date: r.eoasFrom, kind: 'fixes' }, r.eolFrom && { name, date: r.eolFrom, kind: 'support' }].filter(Boolean);
+    return [r.eoasFrom && { name, line, date: r.eoasFrom, kind: 'fixes' }, r.eolFrom && { name, line, date: r.eolFrom, kind: 'support' }].filter(Boolean);
   });
-  return { url: result.links.html, list };
+  // Its lines of versions, for the one that the user has
+  const lines = isModels ? [] : result.releases.map((r) => ({ name: r.name, fixes: r.eoasFrom, support: r.eolFrom, latest: r.latest && { name: r.latest.name, date: r.latest.date, url: r.latest.link ?? result.links.html } }));
+  return { url: result.links.html, label, list, lines };
 }
 
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
@@ -39,10 +42,10 @@ function endIn({ title, summary = '', date }, today) {
   return [...daysIn(title, date), ...daysIn(summary, date)].find((d) => d >= today && d > date);
 }
 
-// The ends to come of a tool, the nearest first. A model in both lists is shown once
-export function deadlinesOf(news, lifecycle, now) {
+// The ends to come of a tool, the nearest first. A model in both lists is shown once. With the version that the user has, only its line counts
+export function deadlinesOf(news, lifecycle, now, used) {
   const today = now.toISOString().slice(0, 10);
-  const listed = (lifecycle?.list ?? []).filter((d) => d.date >= today).map((d) => ({ ...d, url: lifecycle.url }));
+  const listed = (lifecycle?.list ?? []).filter((d) => d.date >= today && (!used?.line || !d.line || d.line === used.line)).map((d) => ({ ...d, url: lifecycle.url, isUsed: Boolean(used?.line && d.line) }));
   const told = news.filter((e) => e.type === 'retired').flatMap((e) => {
     const date = endIn(e, today);
     const isListed = listed.some((d) => d.date === date && e.title.includes(d.name));
