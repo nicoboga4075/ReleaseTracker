@@ -276,6 +276,8 @@ function tipText(button, text) {
 function nameButton(button, text) {
   button.setAttribute('aria-label', text);
   tipText(button, text);
+  // The tooltip says nothing more than its name
+  button.removeAttribute('aria-description');
 }
 function paintSave(button) {
   const isSaved = saved.has(button.dataset.key);
@@ -1406,6 +1408,30 @@ $('notify-test').onclick = async () => {
   sayNotify('Sending…', '');
   await ask('POST', '/api/notify/test').then(() => sayNotify('Sent: look at the corner of the screen, or press Windows + N.', 'good'), (error) => sayNotify(error.message, 'bad'));
 };
+// The start with Windows
+function sayComputer(text, kind = '') {
+  $('computer-work').textContent = text;
+  $('computer-work').className = kind;
+}
+async function readStartup() {
+  const startup = await ask('GET', '/api/startup').catch(() => null);
+  if (!startup) return;
+  $('computer').hidden = false;
+  for (const id of ['startup', 'startup-hint']) $(id).hidden = !startup.canStart;
+  $('startup-on').checked = startup.on;
+}
+$('startup-on').onchange = async () => {
+  const box = $('startup-on');
+  box.disabled = true;
+  try {
+    box.checked = (await ask('PUT', '/api/startup', { on: box.checked })).on;
+    sayComputer(box.checked ? 'Release Tracker will start with Windows.' : 'Release Tracker will no longer start with Windows.', 'good');
+  } catch (error) {
+    box.checked = !box.checked;
+    sayComputer(error.message, 'bad');
+  }
+  box.disabled = false;
+};
 // The tooltips: the title of an element moves to data-tip, so that the browser does not show its own
 const tip = $('tip');
 let tipOf = null;
@@ -1465,4 +1491,5 @@ if (location.protocol !== 'file:') {
   watchApp();
   void readSaved();
   void readNotify();
+  void readStartup();
 }

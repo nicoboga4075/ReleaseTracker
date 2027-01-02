@@ -129,7 +129,7 @@
       <div class="row"><input id="feed" name="feed" type="url" placeholder="https://nodejs.org/en/feed/blog.xml" autocomplete="off" spellcheck="false"><a class="open" id="feed-open" target="_blank" rel="noopener" title="Open on Feedly" aria-label="Open on Feedly" hidden><svg class="i" aria-hidden="true"><use href="#i-open"/></svg></a><button class="button find" type="button" data-find="feed"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg>Find on Feedly</button></div>
       <ul class="suggest" id="feed-found" aria-live="polite"></ul>
     </div>
-    <details id="options">
+    <details id="options" class="fold">
       <summary>More options <span class="need">Optional</span></summary>
       <label>Its agents and assistants, separated by commas: the page finds most of them by itself<input name="agents" placeholder="Claude Code, Cowork" autocomplete="off" spellcheck="false"></label>
       <label>Its company: leave it empty when the tool has the same name<input name="company" maxlength="60" placeholder="Microsoft" autocomplete="off" spellcheck="false"></label>
@@ -165,7 +165,7 @@
       <button class="button" type="button" id="cancel" hidden><svg class="i" aria-hidden="true"><use href="#i-dismiss"/></svg>Cancel</button>
     </div>
   </form>
-  <details id="notify" hidden>
+  <details id="notify" class="fold settings" hidden>
     <summary><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg>Notifications <span id="notify-state" class="need"></span></summary>
     <label class="switch"><input id="notify-on" type="checkbox">Tell me in Windows what is important, even when the page is closed</label>
     <p class="hint">The app must be running: it looks for news every hour. Missed one? <kbd>Windows</kbd> + <kbd>N</kbd> opens the notification center.</p>
@@ -173,6 +173,12 @@
     <fieldset id="notify-tools"><legend>For these tools</legend></fieldset>
     <button id="notify-test" class="button" type="button"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg>Send a test</button>
     <output id="notify-work"></output>
+  </details>
+  <details id="computer" class="fold settings" hidden>
+    <summary><svg class="i" aria-hidden="true"><use href="#i-desktop"/></svg>This computer</summary>
+    <label id="startup" hidden><input id="startup-on" type="checkbox">Start Release Tracker with Windows, without a window</label>
+    <p id="startup-hint" class="hint" hidden>The news are then read, and the notifications sent, without opening the app first.</p>
+    <output id="computer-work"></output>
   </details>
   <output id="work"></output>
   <button id="update" class="button" type="button" title="Read every tool again, without waiting for the next hour" hidden><svg class="i" aria-hidden="true"><use href="#i-arrow_reset"/></svg>Update now</button>

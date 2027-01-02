@@ -153,18 +153,18 @@ dialog::backdrop { background: rgb(10 13 20 / 70%); }
 #add input:focus, #add select:focus { border-color: var(--signal); outline: none; }
 #add .field { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
 /* Whether a field must be filled: at the end of the line of its name, above the right edge of the field */
-#add .name, :is(#options, #notify) summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+#add .name, .fold summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .need { flex: none; padding: 0 8px; border: 1px solid var(--line); border-radius: 10px; font-size: 11px; font-weight: 500; line-height: 1.5; color: var(--muted); }
 .need.must { border-color: var(--signal); background: var(--signal); color: var(--deep); }
 #add input[aria-invalid=true] { border-color: var(--bad); }
 #name-error { font-size: 12px; color: var(--bad); }
 #name-error:empty { display: none; }
-:is(#options, #notify) summary { padding: 4px 0; font-size: 13px; font-weight: 500; color: var(--text); cursor: pointer; }
-:is(#options, #notify) summary::-webkit-details-marker { display: none; }
-:is(#options, #notify) summary::before { content: ''; width: 7px; height: 7px; margin: 0 2px 0 3px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(-45deg); }
-:is(#options, #notify)[open] summary::before { transform: translateY(-2px) rotate(45deg); }
-:is(#options, #notify) summary .need { margin-left: auto; }
-:is(#options, #notify)[open] summary { margin-bottom: 8px; }
+.fold summary { padding: 4px 0; font-size: 13px; font-weight: 500; color: var(--text); cursor: pointer; }
+.fold summary::-webkit-details-marker { display: none; }
+.fold summary::before { content: ''; width: 7px; height: 7px; margin: 0 2px 0 3px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+.fold[open] summary::before { transform: translateY(-2px) rotate(45deg); }
+.fold summary .need { margin-left: auto; }
+.fold[open] summary { margin-bottom: 8px; }
 #options label + label, #options .pair { margin-top: 12px; }
 #add .row { display: flex; gap: 8px; }
 #add .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
@@ -298,20 +298,21 @@ main { min-width: 0; padding: 16px 24px 40px 28px; }
 #since button:hover { background: var(--hover); }
 #since button[aria-pressed=true] { border-color: var(--pop); }
 #since svg { width: 16px; height: 16px; }
-/* The notifications, in My tools */
-#notify { margin-top: 18px; font-size: 13px; }
-#notify summary { display: flex; align-items: center; gap: 10px; }
-#notify summary svg { width: 18px; height: 18px; }
-#notify summary .need { margin-left: auto; }
-#notify fieldset { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 12px 0 0; padding: 0; border: 0; }
-#notify fieldset:disabled { opacity: .45; }
-#notify legend { margin-bottom: 6px; padding: 0; color: var(--muted); }
-#notify label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
-#notify .hint { margin: 6px 0 0; }
-#notify kbd { font: inherit; font-weight: 600; }
-#notify .button { margin-top: 14px; }
-#notify-work { display: block; margin-top: 8px; }
-#notify-work.bad { color: var(--bad); } #notify-work.good { color: var(--good); }
+/* The settings of this computer, in My tools */
+.settings { margin-top: 18px; font-size: 13px; }
+.settings + .settings { margin-top: 8px; }
+.fold.settings summary { justify-content: flex-start; }
+.settings summary svg { width: 18px; height: 18px; }
+.settings fieldset { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 12px 0 0; padding: 0; border: 0; }
+.settings fieldset:disabled { opacity: .45; }
+.settings legend { margin-bottom: 6px; padding: 0; color: var(--muted); }
+.settings label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.settings .hint { margin: 6px 0 0; }
+.settings kbd { font: inherit; font-weight: 600; }
+.settings .button { margin-top: 14px; }
+.settings output { display: block; margin-top: 8px; }
+.settings output:empty { display: none; }
+.settings output.bad { color: var(--bad); } .settings output.good { color: var(--good); }
 /* Saved: the news kept to read later, in the rows of the News page */
 #saved-view > p:first-child { color: var(--muted); }
 /* A tool no longer followed has no color of its own */

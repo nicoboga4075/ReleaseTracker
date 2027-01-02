@@ -11,6 +11,7 @@ import { nameCompany, namesLike, priceOf } from './company-lib.mjs';
 import { changeChoices, isAvailable, notifyNews, readChoices, sendTest } from './notify-lib.mjs';
 import { cleaned, readSaved, saveEntry, unsaveEntry } from './saved-lib.mjs';
 import { discover, iconOf, iconOfCompany } from './site-lib.mjs';
+import { canStart, setStartup, startsWithWindows } from './startup-lib.mjs';
 import { asideTools, complete, editTool, fieldsOf, forgetTool, isBare, makeTool, pressSource, readTools, removedTools, removeTools, restoreTool, sameCompany, saveTools } from './tools-lib.mjs';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
@@ -380,6 +381,16 @@ async function testNotify(req, res) {
   }
 }
 
+// The start with Windows
+async function changeStartup(req, res) {
+  if (!canStart) return send(res, 400, { error: 'The start with the computer needs Windows.' });
+  try {
+    return send(res, 200, { canStart, on: await setStartup((await readBody(req)).on === true) });
+  } catch (error) {
+    return send(res, 502, { error: error.message });
+  }
+}
+
 const SEARCHES = { feeds: searchFeeds, names: searchNames, icon: searchIcon };
 // The requests that do not change the tools: an update under way does not refuse them
 const ANSWERS = {
@@ -394,6 +405,8 @@ const ANSWERS = {
   'GET /api/notify': async (req, res) => send(res, 200, await readChoices()),
   'PUT /api/notify': changeNotify,
   'POST /api/notify/test': testNotify,
+  'GET /api/startup': async (req, res) => send(res, 200, { canStart, on: startsWithWindows() }),
+  'PUT /api/startup': changeStartup,
 };
 async function api(req, res) {
   if (req.method !== 'GET' && !fromPage(req)) return send(res, 403, { error: 'Only the Release Tracker page can change the tools.' });
@@ -467,7 +480,7 @@ const listen = (wanted) => new Promise((resolve, reject) => {
 });
 
 // The files of the app itself: build.mjs and the page (page.html, page.css, page.js) are read again at each build, these only when the app starts
-const CODE = ['app.mjs', 'company-lib.mjs', 'notify-lib.mjs', 'saved-lib.mjs', 'site-lib.mjs', 'tools-lib.mjs'].map((name) => join(ROOT, name));
+const CODE = ['app.mjs', 'company-lib.mjs', 'notify-lib.mjs', 'saved-lib.mjs', 'site-lib.mjs', 'startup-lib.mjs', 'tools-lib.mjs'].map((name) => join(ROOT, name));
 const isValid = (path) => new Promise((resolve) => {
   execFile(process.execPath, ['--check', path], { windowsHide: true }, (error) => resolve(!error));
 });
