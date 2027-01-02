@@ -8,7 +8,7 @@ import { createServer } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { nameCompany, namesLike, priceOf } from './company-lib.mjs';
-import { changeChoices, isAvailable, notifyNews, readChoices, sendTest } from './notify-lib.mjs';
+import { changeChoices, changeWords, isAvailable, notifyNews, readChoices, sendTest } from './notify-lib.mjs';
 import { cleaned, readSaved, saveEntry, unsaveEntry } from './saved-lib.mjs';
 import { discover, iconOf, iconOfCompany } from './site-lib.mjs';
 import { canStart, setStartup, startsWithWindows } from './startup-lib.mjs';
@@ -371,6 +371,13 @@ async function changeNotify(req, res) {
     return send(res, 400, { error: error.message });
   }
 }
+async function watchWords(req, res) {
+  try {
+    return send(res, 200, await changeWords((await readBody(req)).words));
+  } catch (error) {
+    return send(res, 400, { error: error.message });
+  }
+}
 async function testNotify(req, res) {
   if (!isAvailable) return send(res, 400, { error: 'The notifications need Windows.' });
   try {
@@ -405,6 +412,7 @@ const ANSWERS = {
   'GET /api/notify': async (req, res) => send(res, 200, await readChoices()),
   'PUT /api/notify': changeNotify,
   'POST /api/notify/test': testNotify,
+  'PUT /api/words': watchWords,
   'GET /api/startup': async (req, res) => send(res, 200, { canStart, on: startsWithWindows() }),
   'PUT /api/startup': changeStartup,
 };
@@ -480,7 +488,7 @@ const listen = (wanted) => new Promise((resolve, reject) => {
 });
 
 // The files of the app itself: build.mjs and the page (page.html, page.css, page.js) are read again at each build, these only when the app starts
-const CODE = ['app.mjs', 'company-lib.mjs', 'notify-lib.mjs', 'saved-lib.mjs', 'site-lib.mjs', 'startup-lib.mjs', 'tools-lib.mjs'].map((name) => join(ROOT, name));
+const CODE = ['app.mjs', 'company-lib.mjs', 'notify-lib.mjs', 'saved-lib.mjs', 'site-lib.mjs', 'startup-lib.mjs', 'tools-lib.mjs', 'words-lib.mjs'].map((name) => join(ROOT, name));
 const isValid = (path) => new Promise((resolve) => {
   execFile(process.execPath, ['--check', path], { windowsHide: true }, (error) => resolve(!error));
 });

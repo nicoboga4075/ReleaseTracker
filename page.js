@@ -1,3 +1,5 @@
+import { finderOf } from './words.js';
+
 const data = JSON.parse(document.getElementById('data').textContent);
 const { updated } = data;
 const { tools } = data;
@@ -16,7 +18,7 @@ const ALL = 0;
 const STEP = 60;
 const DAY = 864e5;
 const $ = (id) => document.getElementById(id);
-const state = { tool: new Set(), type: new Set(), days: START, words: [], isUnseen: false, shown: STEP };
+const state = { tool: new Set(), type: new Set(), days: START, words: [], isUnseen: false, isWatched: false, shown: STEP };
 
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -102,8 +104,20 @@ const pickers = [
 // All the kinds together come first, with the number of news of the tools, the period and the search chosen
 const allKinds = el('button', { type: 'button', className: 'pick type', title: 'Show every kind of news' }, icon('filter'), el('strong', { textContent: 'All news' }), el('span', { className: 'n' }));
 allKinds.onclick = () => { state.type.clear(); show(); };
+// The news with one of the words to watch, given in My tools; without a word, no button
+let watchedIn = finderOf([]);
+const watching = el('button', { type: 'button', className: 'pick type watching', title: 'Show only the news with one of your words to watch', hidden: true }, icon('eye'), el('strong', { textContent: 'My words' }), el('span', { className: 'n' }));
+watching.onclick = () => { state.isWatched = !state.isWatched; show(); };
+function watchWords(words) {
+  watchedIn = finderOf(words);
+  for (const e of entries) e.watched = watchedIn(e);
+  watching.hidden = !words.length;
+  if (!words.length) state.isWatched = false;
+}
+watchWords([]);
 $('types').append(allKinds);
 pickers.forEach((p) => $(p.group === 'tool' ? 'tools' : 'types').append(p.button));
+$('types').append(watching);
 
 for (const [days, name] of PERIODS) {
   const input = el('input', { type: 'radio', name: 'period', value: days, checked: days === START });
@@ -186,6 +200,7 @@ $('since-seen').onclick = () => {
 
 function matches(e, except) {
   return (except === 'unseen' || !state.isUnseen || isUnseen(e))
+    && (except === 'watched' || !state.isWatched || e.watched.length > 0)
     && (except === 'tool' || !state.tool.size || toolsOf(e).some((id) => state.tool.has(id)))
     && (except === 'type' || !state.type.size || state.type.has(e.type))
     && (!state.days || Date.parse(e.date) > Date.parse(updated) - state.days * DAY)
@@ -224,6 +239,7 @@ function thumb(address) {
   img.onerror = () => img.replaceWith(rocket());
   return img;
 }
+const watchedBadge = (word) => el('span', { className: 'watched', title: 'One of your words to watch' }, icon('eye'), word);
 function newsRow(e) {
   const [id, name, glyph] = typeById[e.type] ?? typeById.article;
   const images = toolsOf(e).map((toolId, i) => {
@@ -240,7 +256,7 @@ function newsRow(e) {
   const site = ['article', 'upcoming'].includes(e.type) ? e.site || new URL(e.url).hostname.replace(/^www\./, '') : '';
   const details = [site && el('small', { textContent: site, title: site }), e.read && el('small', { textContent: `${e.read} min read` })].filter(Boolean);
   const label = details.length ? el('span', {}, name, ...details) : name;
-  const row = el('li', { className: `t-${e.tool}` }, image, el('h3', {}, ...(isUnseen(e) ? [el('span', { className: 'unseen', title: 'Found since your last visit' })] : []), ...(isWithin(e.date, 1) ? [newBadge('Out today or yesterday')] : []), el('a', { href: e.url, target: '_blank', rel: 'noopener', textContent: e.title })), el('span', { className: `tag ${id}` }, icon(glyph), label));
+  const row = el('li', { className: `t-${e.tool}` }, image, el('h3', {}, ...(isUnseen(e) ? [el('span', { className: 'unseen', title: 'Found since your last visit' })] : []), ...(isWithin(e.date, 1) ? [newBadge('Out today or yesterday')] : []), ...(e.watched ?? watchedIn(e)).map(watchedBadge), el('a', { href: e.url, target: '_blank', rel: 'noopener', textContent: e.title })), el('span', { className: `tag ${id}` }, icon(glyph), label));
   const share = el('button', { type: 'button', className: 'share', title: 'Share' }, icon('share'));
   share.setAttribute('aria-label', `Share: ${e.title}`);
   share.onclick = () => openShare(share, e);
@@ -355,6 +371,8 @@ function show(keep) {
   }
   allKinds.setAttribute('aria-pressed', String(!state.type.size));
   allKinds.querySelector('.n').textContent = entries.filter((e) => matches(e, 'type')).length;
+  watching.setAttribute('aria-pressed', String(state.isWatched));
+  watching.querySelector('.n').textContent = entries.filter((e) => e.watched.length && matches(e, 'watched')).length;
   paintTools();
   showSince();
   $('list').replaceChildren(...dayList(found.slice(0, state.shown)));
@@ -363,7 +381,7 @@ function show(keep) {
   $('more').hidden = found.length <= state.shown;
   $('empty').hidden = found.length > 0;
   // Always shown, so that it does not move the other controls; it only works once a filter is set
-  $('clear').disabled = !(state.tool.size || state.type.size || state.words.length || state.isUnseen || state.days !== ALL);
+  $('clear').disabled = !(state.tool.size || state.type.size || state.words.length || state.isUnseen || state.isWatched || state.days !== ALL);
   showWeek();
   showDeadlines();
   showModels();
@@ -774,6 +792,7 @@ function clearFilters() {
   state.type.clear();
   state.words = [];
   state.isUnseen = false;
+  state.isWatched = false;
   state.days = ALL;
   $('search').value = '';
   $('find-tool').value = '';
@@ -1394,9 +1413,34 @@ async function saveNotify() {
     sayNotify(error.message, 'bad');
   }
 }
+// The words to watch, kept as soon as the field is left or Enter is pressed
+function paintWords(words) {
+  $('watch-words').value = words.join(', ');
+  $('watch-count').textContent = words.length || 'None';
+  watchWords(words);
+  show(true);
+}
+function sayWords(text, kind) {
+  $('watch-work').textContent = text;
+  $('watch-work').className = kind;
+}
+$('watch-words').onchange = async () => {
+  try {
+    const { words } = await ask('PUT', '/api/words', { words: $('watch-words').value.split(',') });
+    paintWords(words);
+    const n = entries.filter((e) => e.watched.length).length;
+    const pieces = n === 1 ? 'piece' : 'pieces';
+    sayWords(words.length ? `Saved: ${n} ${pieces} of news with these words.` : 'No word is watched.', 'good');
+  } catch (error) {
+    sayWords(error.message, 'bad');
+  }
+};
 async function readNotify() {
   const choices = await ask('GET', '/api/notify').catch(() => null);
-  if (!choices?.isAvailable) return;
+  if (!choices) return;
+  $('watch').hidden = false;
+  paintWords(choices.words);
+  if (!choices.isAvailable) return;
   const box = (value, name) => el('label', {}, el('input', { type: 'checkbox', value, onchange: saveNotify }), name);
   $('notify-kinds').append(...TOLD.map(([id, name]) => box(id, name)));
   $('notify-tools').append(...tools.map((t) => box(t.id, t.name)));

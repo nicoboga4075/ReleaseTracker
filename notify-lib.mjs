@@ -4,6 +4,7 @@ import { execFile } from 'node:child_process';
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { cleanWords, finderOf } from './words-lib.mjs';
 
 const FILE = new URL('./notify.json', import.meta.url);
 const DRAFT = new URL('./notify.json.tmp', import.meta.url);
@@ -14,7 +15,7 @@ const SOON = 7;
 export const isAvailable = process.platform === 'win32';
 
 // Nothing is sent until it is turned on in My tools
-const START = { on: false, kinds: Object.keys(KINDS), muted: [], at: '', ceos: {}, told: [] };
+const START = { on: false, kinds: Object.keys(KINDS), muted: [], words: [], at: '', ceos: {}, told: [] };
 async function readNotify() {
   try {
     return { ...START, ...JSON.parse(await readFile(FILE, 'utf8')) };
@@ -35,7 +36,7 @@ function inTurn(act) {
   return done;
 }
 
-const choicesOf = ({ on, kinds, muted }) => ({ isAvailable, on, kinds, muted });
+const choicesOf = ({ on, kinds, muted, words }) => ({ isAvailable, on, kinds, muted, words });
 export const readChoices = async () => choicesOf(await readNotify());
 
 const keyOf = (t, d) => `${t.id} ${d.date} ${d.name}`;
@@ -63,26 +64,40 @@ export function changeChoices(body, data) {
   });
 }
 
-// What to tell of a build, by kind, for the tools that are not muted
-function importantIn({ tools, entries }, { at, kinds, muted, ceos, told }) {
+// The words to watch, which the page marks too, even without the notifications
+export function changeWords(list) {
+  const words = cleanWords(list);
+  return inTurn(async () => {
+    const settings = { ...await readNotify(), words };
+    await save(settings);
+    return choicesOf(settings);
+  });
+}
+
+// What to tell of a build, by kind, for the tools that are not muted. A word to watch is told whatever the kind of its news
+function importantIn({ tools, entries }, { at, kinds, muted, words, ceos, told }) {
+  const wordsIn = finderOf(words);
   const heard = tools.filter((t) => !muted.includes(t.id));
   const names = new Map(heard.map((t) => [t.id, t.name]));
   const news = entries.filter((e) => e.found > at).flatMap((e) => {
     const id = [e.tool, ...(e.also ?? [])].find((i) => names.has(i));
-    return id ? [{ kind: e.type, text: `${names.get(id)}: ${e.title}` }] : [];
+    if (!id) return [];
+    const [word] = kinds.includes(e.type) ? [] : wordsIn(e);
+    return [{ kind: e.type, word, text: `${names.get(id)}: ${e.title}` }];
   });
   const ends = endsSoon(heard).filter((d) => !told.includes(keyOf(d.tool, d))).map((d) => ({ kind: 'deadline', text: `${d.tool.name}: ${d.name} (${d.date})` }));
   const changed = new Map(heard.map((t) => t.company).filter((c) => c?.ceo && ceos[c.name] && ceos[c.name] !== c.ceo.name).map((c) => [c.name, c.ceo.name]));
   const heads = [...changed].map(([company, name]) => ({ kind: 'ceo', text: `${company}: ${name}, after ${ceos[company]}` }));
-  return [...news, ...ends, ...heads].filter((n) => kinds.includes(n.kind));
+  return [...news, ...ends, ...heads].filter((n) => n.word || kinds.includes(n.kind));
 }
 
+const labelOf = ({ kind, word }) => (word ? `Word to watch: ${word}` : KINDS[kind]);
 // Windows shows a title and two texts: the first ones, then how many others there are
 const SHOWN = 3;
 function linesOf(list) {
-  if (list.length === 1) return [KINDS[list[0].kind], list[0].text];
+  if (list.length === 1) return [labelOf(list[0]), list[0].text];
   const more = list.length - SHOWN;
-  const texts = list.slice(0, SHOWN).map((n) => `${KINDS[n.kind]}. ${n.text}`);
+  const texts = list.slice(0, SHOWN).map((n) => `${labelOf(n)}. ${n.text}`);
   return [`${list.length} important pieces of news`, [...texts, ...(more > 0 ? [`and ${more} more`] : [])].join('\n')];
 }
 

@@ -41,6 +41,7 @@ The release notes and articles, day by day.
 - **Tick one or several tools** on the left to see only their news; none ticked shows them all.
 - **The line above this list** says how many tools are selected. Its box selects all the tools in view, or none, the cross displays all news again, and the bin removes those selected: **My tools** opens and asks first.
 - **Coming soon** keeps the articles of TestingCatalog and NewsIA about what a company prepares or tests.
+- **My words**, in the same row, keeps the news with one of the words to watch (see **The gear**), which are marked in every list.
 - **Share**, at the end of each piece of news, copies its link or sends it by email, on LinkedIn or with another app.
 - **The bookmark**, beside Share, saves a piece of news for later (see **Saved**).
 - **New on GitHub** announces the new projects of Anthropic, OpenAI, Google Gemini and Microsoft on GitHub that have at least 1,000 stars (Rattle, the language of Anthropic), as some come out without an article.
@@ -130,6 +131,7 @@ The gear next to **Tools** opens **My tools**, the list of all of them, with its
 - **Edit** changes the name of a tool, its repository, its feed, its agents, its company, its SIREN, its DUNS number, its president or the founding date of its company (`2012` or `2012-09-04`, before the one found: Legal2Digital is older than its entry in the French register). Its other sources stay the same. When a new address cannot be read, the tool stays as it was.
 - **Remove** stops following a tool, and it goes to the end of the list: **Add back** follows it again, as it was. **Forget** takes away for good a tool that you had added.
 - **Notifications**, off at first and for Windows only, tells what is important even when the page is closed: new models, security fixes, what is retired, what ends within 7 days and the changes of CEO, for the tools chosen. The app must be running; an update sends one notification at most, and a click on it opens the page. **Windows + N** opens the notification center of Windows, with those that were missed. The choices are in `notify.json`, on this computer (Git ignores it). The first one writes the name and the icon of Release Tracker in the registry of your account (`HKCU\Software\Classes\AppUserModelId\ReleaseTracker`).
+- **Words to watch**: up to 20 words or names, separated by commas. The news with one of them in their title or their text are marked, and the notifications, when they are on, tell them whatever their kind. They are in `notify.json` too.
 - **Startup**: a box starts the app with Windows, without a window and without opening the page, by a shortcut in the Startup folder of your account, for Windows only.
 - **Update now** reads every tool again at once.
 - **Stop the app** stops the app and closes its port.

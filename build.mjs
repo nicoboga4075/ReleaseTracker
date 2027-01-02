@@ -998,6 +998,7 @@ await Promise.all([...new Set(tools.flatMap((t) => [t.country, t.origin?.code, .
 }));
 // Its style and its script first: the pages open reload when index.html changes
 for (const file of ['page.css', 'page.js']) await cp(new URL(`./${file}`, import.meta.url), new URL(file, out));
+await cp(new URL('./words-lib.mjs', import.meta.url), new URL('words.js', out));
 await writeFile(new URL('index.html', out), page);
 await writeFile(new URL('feed.xml', out), feed);
 await writeFile(new URL('data.json', out), json);

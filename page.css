@@ -239,6 +239,9 @@ main { min-width: 0; padding: 16px 24px 40px 28px; }
 /* The latest news, models and versions */
 .new { display: inline-flex; align-items: center; gap: 3px; padding: 0 9px 0 6px; border-radius: 10px; background: var(--flash); color: var(--ink); font-size: 12px; font-weight: 600; line-height: 20px; white-space: nowrap; }
 .new svg.i { width: 13px; height: 13px; }
+.watched { display: inline-flex; align-items: center; gap: 4px; margin-right: 8px; padding: 0 9px 0 7px; border: 1px solid var(--signal); border-radius: 10px; color: var(--signal); font-size: 12px; font-weight: 600; line-height: 18px; white-space: nowrap; }
+.watched svg.i { width: 13px; height: 13px; }
+.pick.type.watching svg { color: var(--signal); }
 .day h3 .new { margin-right: 8px; vertical-align: 1px; }
 .who .new { margin-left: auto; }
 .chip.retired { color: inherit; }
@@ -310,6 +313,8 @@ main { min-width: 0; padding: 16px 24px 40px 28px; }
 .settings .hint { margin: 6px 0 0; }
 .settings kbd { font: inherit; font-weight: 600; }
 .settings .button { margin-top: 14px; }
+.settings input:not([type=checkbox]) { width: 100%; height: 40px; margin-top: 6px; padding: 0 12px; background: var(--page); border: 1.5px solid var(--line); border-radius: 4px; }
+.settings input:not([type=checkbox]):focus { border-color: var(--signal); outline: none; }
 .settings output { display: block; margin-top: 8px; }
 .settings output:empty { display: none; }
 .settings output.bad { color: var(--bad); } .settings output.good { color: var(--good); }

@@ -174,6 +174,12 @@
     <button id="notify-test" class="button" type="button"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg>Send a test</button>
     <output id="notify-work"></output>
   </details>
+  <details id="watch" class="fold settings" hidden>
+    <summary><svg class="i" aria-hidden="true"><use href="#i-eye"/></svg>Words to watch <span id="watch-count" class="need"></span></summary>
+    <label class="field" for="watch-words">The news with one of these words are marked, whatever their tool. With the notifications on, each new one is told too.</label>
+    <input id="watch-words" maxlength="900" placeholder="MCP, pricing, Opus" autocomplete="off" spellcheck="false">
+    <output id="watch-work"></output>
+  </details>
   <details id="computer" class="fold settings" hidden>
     <summary><svg class="i" aria-hidden="true"><use href="#i-desktop"/></svg>This computer</summary>
     <label id="startup" hidden><input id="startup-on" type="checkbox">Start Release Tracker with Windows, without a window</label>
