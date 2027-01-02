@@ -16,7 +16,7 @@ const ALL = 0;
 const STEP = 60;
 const DAY = 864e5;
 const $ = (id) => document.getElementById(id);
-const state = { tool: new Set(), type: new Set(), days: START, words: [], shown: STEP };
+const state = { tool: new Set(), type: new Set(), days: START, words: [], isUnseen: false, shown: STEP };
 
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -126,8 +126,48 @@ function showUpdating(isUpdating) {
 }
 showUpdating(false);
 
+// The last visit: the page remembers when it was last used. After half an hour without a move, the next one is a new visit,
+// and the news found since then are marked; a page that reloads by itself is not a visit
+const BREAK = 30 * 60_000;
+const visit = { get since() { return localStorage.getItem('since') ?? ''; }, get active() { return Number(localStorage.getItem('active')); } };
+function startVisit() {
+  const { active, since } = visit;
+  if (!active) localStorage.setItem('active', Date.now());
+  if (!active || Date.now() - active < BREAK) return false;
+  const last = new Date(active).toISOString();
+  localStorage.setItem('since', last);
+  return last !== since;
+}
+startVisit();
+const isUnseen = (e) => Boolean(visit.since && e.found > visit.since);
+function onActivity() {
+  if (Date.now() - visit.active < 30_000) return;
+  const isNewVisit = startVisit();
+  localStorage.setItem('active', Date.now());
+  if (isNewVisit) show(true);
+}
+for (const type of ['pointermove', 'pointerdown', 'keydown', 'wheel']) document.addEventListener(type, onActivity, { passive: true });
+function showSince() {
+  const n = entries.filter((e) => isUnseen(e) && matches(e, 'unseen')).length;
+  $('since').hidden = !n && !state.isUnseen;
+  if ($('since').hidden) return;
+  const last = new Date(visit.since);
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(last).setHours(0, 0, 0, 0)) / DAY);
+  const day = ['today', 'yesterday'][days] ?? `on ${last.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}`;
+  const text = `${n} ${n === 1 ? 'piece' : 'pieces'} of news since your last visit, ${day} at ${last.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
+  if ($('since-text').textContent !== text) $('since-text').textContent = text;
+  $('since-only').setAttribute('aria-pressed', String(state.isUnseen));
+}
+$('since-only').onclick = () => { state.isUnseen = !state.isUnseen; show(); };
+$('since-seen').onclick = () => {
+  localStorage.setItem('since', new Date().toISOString());
+  state.isUnseen = false;
+  show();
+};
+
 function matches(e, except) {
-  return (except === 'tool' || !state.tool.size || toolsOf(e).some((id) => state.tool.has(id)))
+  return (except === 'unseen' || !state.isUnseen || isUnseen(e))
+    && (except === 'tool' || !state.tool.size || toolsOf(e).some((id) => state.tool.has(id)))
     && (except === 'type' || !state.type.size || state.type.has(e.type))
     && (!state.days || Date.parse(e.date) > Date.parse(updated) - state.days * DAY)
     && state.words.every((w) => e.words.includes(w));
@@ -181,7 +221,7 @@ function newsRow(e) {
   const site = ['article', 'upcoming'].includes(e.type) ? e.site || new URL(e.url).hostname.replace(/^www\./, '') : '';
   const details = [site && el('small', { textContent: site, title: site }), e.read && el('small', { textContent: `${e.read} min read` })].filter(Boolean);
   const label = details.length ? el('span', {}, name, ...details) : name;
-  const row = el('li', { className: `t-${e.tool}` }, image, el('h3', {}, ...(isWithin(e.date, 1) ? [newBadge('Out today or yesterday')] : []), el('a', { href: e.url, target: '_blank', rel: 'noopener', textContent: e.title })), el('span', { className: `tag ${id}` }, icon(glyph), label));
+  const row = el('li', { className: `t-${e.tool}` }, image, el('h3', {}, ...(isUnseen(e) ? [el('span', { className: 'unseen', title: 'Found since your last visit' })] : []), ...(isWithin(e.date, 1) ? [newBadge('Out today or yesterday')] : []), el('a', { href: e.url, target: '_blank', rel: 'noopener', textContent: e.title })), el('span', { className: `tag ${id}` }, icon(glyph), label));
   const share = el('button', { type: 'button', className: 'share', title: 'Share' }, icon('share'));
   share.setAttribute('aria-label', `Share: ${e.title}`);
   share.onclick = () => openShare(share, e);
@@ -281,13 +321,14 @@ function show(keep) {
   allKinds.setAttribute('aria-pressed', String(!state.type.size));
   allKinds.querySelector('.n').textContent = entries.filter((e) => matches(e, 'type')).length;
   paintTools();
+  showSince();
   $('list').replaceChildren(...dayList(found.slice(0, state.shown)));
   drawBars(found);
   $('count').textContent = `${found.length} of ${entries.length} pieces of news`;
   $('more').hidden = found.length <= state.shown;
   $('empty').hidden = found.length > 0;
   // Always shown, so that it does not move the other controls; it only works once a filter is set
-  $('clear').disabled = !(state.tool.size || state.type.size || state.words.length || state.days !== ALL);
+  $('clear').disabled = !(state.tool.size || state.type.size || state.words.length || state.isUnseen || state.days !== ALL);
   showModels();
   showCompanies();
   showSaved();
@@ -583,6 +624,7 @@ function clearFilters() {
   state.tool.clear();
   state.type.clear();
   state.words = [];
+  state.isUnseen = false;
   state.days = ALL;
   $('search').value = '';
   $('find-tool').value = '';

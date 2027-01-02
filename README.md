@@ -31,6 +31,7 @@ The release notes and articles, day by day.
 
 - **New**, with a flash, marks the news of today and yesterday.
 - Filter by tool, kind of news and period, or search.
+- **Since your last visit**: a line above the list says how many pieces of news were found since then, and a dot marks each one. **Show only these** hides the others, **Mark as seen** takes the dots away. A new visit starts when the page is used again after half an hour.
 - **The kinds of news** are in a row above the list, each with its number of news for the tools, the period and the search chosen. **All news** gives the total and shows them all; several kinds can be chosen.
 - **Find a tool**, above the list on the left, shortens it as you type: the name of a tool or of its company (Anthropic for Claude). The tools already chosen stay in view.
 - **Tick one or several tools** on the left to see only their news; none ticked shows them all.

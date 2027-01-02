@@ -262,6 +262,15 @@ main { min-width: 0; padding: 16px 24px 40px 28px; }
 #company-cards ul a { display: block; font-size: 14px; line-height: 1.4; text-decoration: none; overflow-wrap: anywhere; }
 #company-cards ul a:hover { text-decoration: underline; }
 #company-cards ul small { font-size: 12px; color: var(--muted); }
+/* The news found since the last visit: a line above the list, and a dot before each one */
+#since { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 14px; font-size: 13px; }
+#since[hidden] { display: none; }
+#since-text { margin-right: 6px; }
+#since-text::before, .unseen { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--signal); vertical-align: 1px; }
+#since button { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border: 1.5px solid transparent; border-radius: 4px; background: var(--button); font-size: 13px; }
+#since button:hover { background: var(--hover); }
+#since button[aria-pressed=true] { border-color: var(--pop); }
+#since svg { width: 16px; height: 16px; }
 /* Saved: the news kept to read later, in the rows of the News page */
 #saved-view > p:first-child { color: var(--muted); }
 /* A tool no longer followed has no color of its own */

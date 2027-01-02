@@ -663,6 +663,16 @@ function merge(list) {
   return kept;
 }
 const entries = merge(results.flatMap((r) => r.entries).sort((a, b) => b.date.localeCompare(a.date)));
+// When each one was found, for the news since the last visit. Those of a tool just added are not new,
+// nor is an old one that a source lists again
+const FOUND_DAYS = 14;
+const foundBefore = new Map(lastBuild.entries.map((e) => [key(e), e.found]));
+const followedBefore = new Set(lastBuild.tools.map((t) => t.id));
+const recent = new Date(now - FOUND_DAYS * 864e5).toISOString().slice(0, 10);
+for (const e of entries) {
+  const isNew = !foundBefore.has(key(e)) && followedBefore.has(e.tool) && e.date >= recent;
+  e.found = isNew ? now.toISOString() : foundBefore.get(key(e));
+}
 
 // The models of an AI tool, each at the date of its first piece of news, the newest first; a model
 // named again later (Haiku 4.5 after Haiku 5.5) is left out when its family has a newer number.
