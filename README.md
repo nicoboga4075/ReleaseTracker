@@ -49,6 +49,10 @@ The news saved with their bookmark, to read later. The tools chosen on the left 
 - A second click on the bookmark takes one out. On this page, it stays in view until the list is shown again, to take back a wrong click.
 - They are kept whole in `saved.json`, on this computer (Git ignores it): they stay when the source no longer lists them, or when their tool is removed.
 
+### This week
+
+What matters in the last 7 days, for the tools chosen on the left: the new models, versions, agents and products, the security fixes, what is retired, the news of the companies, and what ends in the next 30 days. **Copy** takes it with its links, for a document or a message; **Email** opens an email with its text, without the links, and cut when it is too long for Windows.
+
 ### Models, agents and versions
 
 The newest model or version of each tool, with its agents and products.

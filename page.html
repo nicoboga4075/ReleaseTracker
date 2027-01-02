@@ -38,11 +38,17 @@
   <nav class="views" aria-label="Pages">
     <a href="#news"><svg class="i" aria-hidden="true"><use href="#i-news"/></svg>News</a>
     <a href="#saved"><svg class="i" aria-hidden="true"><use href="#i-bookmark"/></svg>Saved<span id="saved-count" class="n"></span></a>
+    <a href="#week"><svg class="i" aria-hidden="true"><use href="#i-calendar_week"/></svg>This week</a>
     <a href="#models"><svg class="i" aria-hidden="true"><use href="#i-bot"/></svg>Models, agents and versions</a>
     <a href="#deadlines"><svg class="i" aria-hidden="true"><use href="#i-calendar_clock"/></svg>Deadlines</a>
     <a href="#companies"><svg class="i" aria-hidden="true"><use href="#i-building"/></svg>Companies</a>
   </nav>
   <div id="failed"></div>
+  <section id="week-view" aria-label="This week" hidden>
+    <div class="intro"><p id="week-intro"></p><button id="week-copy" class="button" type="button" title="Copy the summary, with its links"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button><a id="week-mail" class="button" title="Write an email with the summary, without its links: they would be too long"><svg class="i" aria-hidden="true"><use href="#i-mail"/></svg>Email</a></div>
+    <div id="week-list"></div>
+    <p id="no-week" class="note" hidden>Nothing important in the last 7 days for the tools chosen.</p>
+  </section>
   <section id="deadlines-view" aria-label="Deadlines" hidden>
     <p>What ends soon: the versions that will no longer get fixes, and the models and features to be retired. The dates come from <a href="https://endoflife.date">endoflife.date</a> and from the release notes of the tools: open one to check it.</p>
     <div id="deadlines-list"></div>

@@ -329,6 +329,7 @@ function show(keep) {
   $('empty').hidden = found.length > 0;
   // Always shown, so that it does not move the other controls; it only works once a filter is set
   $('clear').disabled = !(state.tool.size || state.type.size || state.words.length || state.isUnseen || state.days !== ALL);
+  showWeek();
   showDeadlines();
   showModels();
   showCompanies();
@@ -365,7 +366,7 @@ function openShare(button, { title, url }) {
   menu.style.top = `${(above ? at.top - menu.offsetHeight - 4 : at.bottom + 4) + window.scrollY}px`;
   copy.focus({ preventScroll: true });
 }
-// The line of a fact, on the Deadlines page: its day, its tool, what it is and its link
+// The line of a fact, on the pages This week and Deadlines: its day, its tool, what it is and its link
 const shortDay = (date) => format(date, { day: 'numeric', month: 'short' });
 function factRow({ t, date, note, isNear, name, url, by = t.name, what }) {
   return el('li', { className: `t-${t.id}` },
@@ -403,6 +404,77 @@ function showDeadlines() {
   $('deadlines-list').replaceChildren(...[...months].map(([month, list]) => factList(format(month, { month: 'long', year: 'numeric' }), list.map(deadlineRow))));
   $('no-deadline').hidden = months.size > 0;
 }
+
+// The page This week: what is important in the last 7 days, and what ends in the next 30
+const WEEK = 7;
+const inWeek = (date) => Boolean(date) && isWithin(date, WEEK - 1);
+function newVersions(list) {
+  return list.flatMap((t) => {
+    const v = t.versions;
+    const isNamed = (name) => name.toLowerCase().startsWith(t.name.toLowerCase());
+    return [v?.latest, ...(v?.others ?? []), v?.version].filter((o) => inWeek(o?.date)).map((o) => ({ ...o, t, name: v.kind === 'releases' && !isNamed(o.name) ? `${t.name} ${o.name}` : o.name }));
+  });
+}
+const newAgents = (list) => list.flatMap((t) => (t.agents ?? []).filter((a) => !a.retired && inWeek(a.released)).map((a) => ({ t, name: a.name, url: a.url, date: a.released })));
+const newsOf = (list, type) => entries.filter((e) => e.type === type && inWeek(e.date) && toolsOf(e).some((id) => list.includes(byId[id]))).map((e) => ({ t: byId[e.tool], name: e.title, url: e.url, date: e.date }));
+// Two tools can share a company (Microsoft and .NET), and the press repeats an event: three titles for each company
+function companyNews(list) {
+  const seen = new Set();
+  return list.flatMap((t) => {
+    if (!t.company?.name || seen.has(t.company.name)) return [];
+    seen.add(t.company.name);
+    return (t.company.events ?? []).filter((e) => e.kind !== 'about' && inWeek(e.date)).slice(0, 3).map((e) => ({ t, name: e.title, url: e.url, date: e.date, by: `${t.company.name}, in ${e.site}`, what: EVENTS[e.kind] }));
+  });
+}
+function weekOf(list) {
+  const limit = new Date(Date.now() + NEAR * DAY).toISOString().slice(0, 10);
+  const ends = deadlinesIn(list).filter((d) => d.kind !== 'earliest' && d.date <= limit).map((d) => ({ ...d, what: ENDS[d.kind] }));
+  const byDate = (a, b) => b.date.localeCompare(a.date);
+  return [
+    ['New models and versions', newVersions(list).sort(byDate)], ['New agents and products', newAgents(list).sort(byDate)], ['Security fixes', newsOf(list, 'security')],
+    ['Retired or to be retired', newsOf(list, 'retired')], ['Companies', companyNews(list).sort(byDate)], [`Ending in the next ${NEAR} days`, ends],
+  ].filter(([, facts]) => facts.length);
+}
+const weekTitle = () => `${shortDay(new Date(Date.now() - (WEEK - 1) * DAY))} to ${format(new Date(), { day: 'numeric', month: 'short', year: 'numeric' })}`;
+const factText = (f) => `${shortDay(f.date)}, ${f.by ?? f.t.name}: ${f.name}`;
+function weekText(sections, withLinks) {
+  const line = (f) => ['-', factText(f), ...(withLinks ? [f.url] : [])].join(' ');
+  return [`Release Tracker, ${weekTitle()}`, ...sections.map(([title, facts]) => [title, ...facts.map(line)].join('\n'))].join('\n\n');
+}
+// For a document or an email: titles, lists and links
+function weekHtml(sections) {
+  const line = (f) => el('li', {}, `${shortDay(f.date)}, ${f.by ?? f.t.name}: `, el('a', { href: f.url, textContent: f.name }));
+  return el('div', {}, el('h2', { textContent: `Release Tracker, ${weekTitle()}` }), ...sections.flatMap(([title, facts]) => [el('h3', { textContent: title }), el('ul', {}, ...facts.map(line))])).innerHTML;
+}
+// Windows cuts the longer addresses, and an email opens with its text in one
+const LONGEST = 1900;
+function mailOf(sections) {
+  const lines = weekText(sections, false).split('\n');
+  const subject = encodeURIComponent(`Release Tracker, ${weekTitle()}`);
+  const address = (list) => `mailto:?subject=${subject}&body=${encodeURIComponent(list.join('\r\n'))}`;
+  if (address(lines).length <= LONGEST) return address(lines);
+  while (address([...lines, '…']).length > LONGEST) lines.pop();
+  return address([...lines, '…']);
+}
+let week = [];
+function showWeek() {
+  const list = toolsChosen();
+  week = weekOf(list);
+  const n = entries.filter((e) => inWeek(e.date) && toolsOf(e).some((id) => list.includes(byId[id]))).length;
+  $('week-intro').textContent = `From ${weekTitle()}: what matters in the ${n} pieces of news of the last ${WEEK} days, for the tools chosen on the left or all of them.`;
+  $('week-list').replaceChildren(...week.map(([title, facts]) => factList(title, facts.map(factRow))));
+  $('no-week').hidden = week.length > 0;
+  $('week-copy').disabled = !week.length;
+  $('week-mail').href = mailOf(week);
+}
+$('week-copy').onclick = async () => {
+  const parts = { 'text/plain': weekText(week, true), 'text/html': weekHtml(week) };
+  const item = new ClipboardItem(Object.fromEntries(Object.entries(parts).map(([type, text]) => [type, new Blob([text], { type })])));
+  const isCopied = await navigator.clipboard.write([item]).then(() => true, () => false);
+  const label = $('week-copy').querySelector('span');
+  label.textContent = isCopied ? 'Copied' : 'Not copied';
+  setTimeout(() => { label.textContent = 'Copy'; }, 2000);
+};
 
 // The Models page: the tools chosen on the left, or all of them
 const outOn = (v) => `Out on ${format(v.date, { day: 'numeric', month: 'short', year: 'numeric' })}`;
@@ -589,7 +661,7 @@ async function readPrices() {
 setInterval(readPrices, 60_000);
 document.addEventListener('visibilitychange', readPrices);
 // The page shown comes from the address (#saved, #models, #companies), so that a reload keeps it
-const VIEWS = new Set(['news', 'saved', 'models', 'deadlines', 'companies']);
+const VIEWS = new Set(['news', 'saved', 'week', 'models', 'deadlines', 'companies']);
 function showView() {
   const shown = VIEWS.has(location.hash.slice(1)) ? location.hash : '#news';
   for (const view of VIEWS) $(`${view}-view`).hidden = shown !== `#${view}`;
