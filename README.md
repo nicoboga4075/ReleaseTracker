@@ -57,7 +57,7 @@ The news saved with their bookmark, to read later. The tools chosen on the left 
 
 ### This week
 
-What matters in the last 7 days, for the tools chosen on the left: the hacks and leaks, the new models, versions, agents and products, the security fixes, what is retired, the news of the companies, and what ends in the next 30 days. **Copy** takes it with its links, for a document or a message; **Email** opens an email with its text, without the links, and cut when it is too long for Windows.
+What matters in the last 7 days, for the tools chosen on the left: the hacks and leaks, the new models, versions, agents and products, the security fixes, what is retired and the news of the companies. What ends soon is on **Deadlines**. **Copy** takes it with its links, for a document or a message; **Email** opens an email with its text, without the links, and cut when it is too long for Windows.
 
 ### Models, agents and versions
 

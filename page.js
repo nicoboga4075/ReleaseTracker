@@ -559,7 +559,7 @@ function showDeadlines() {
 
 $('deadlines-file').onclick = () => saveCalendar(deadlines, 'release-tracker-deadlines');
 
-// The page This week: what is important in the last 7 days, and what ends in the next 30
+// The page This week: what is important in the last 7 days. What ends soon is on the page Deadlines
 const WEEK = 7;
 const inWeek = (date) => Boolean(date) && isWithin(date, WEEK - 1);
 function newVersions(list) {
@@ -587,12 +587,10 @@ const HARMS = [
 ];
 const harmOf = (title) => HARMS.find(([test]) => test.test(title))?.[1] ?? 'Hack';
 function weekOf(list) {
-  const limit = new Date(Date.now() + NEAR * DAY).toISOString().slice(0, 10);
-  const ends = deadlinesIn(list).filter((d) => d.kind !== 'earliest' && d.date <= limit).map((d) => ({ ...d, what: ENDS[d.kind] }));
   const byDate = (a, b) => b.date.localeCompare(a.date);
   return [
     ['Hacks and leaks', [...newsOf(list, 'incident'), ...companyNews(list, (kind) => kind === 'incident')].map((f) => ({ ...f, what: harmOf(f.name) })).sort(byDate)], ['New models and versions', newVersions(list).sort(byDate)], ['New agents and products', newAgents(list).sort(byDate)], ['Security fixes', newsOf(list, 'security')],
-    ['Retired or to be retired', newsOf(list, 'retired')], ['Companies', companyNews(list, (kind) => !['about', 'incident'].includes(kind)).sort(byDate)], [`Ending in the next ${NEAR} days`, ends],
+    ['Retired or to be retired', newsOf(list, 'retired')], ['Companies', companyNews(list, (kind) => !['about', 'incident'].includes(kind)).sort(byDate)],
   ].filter(([, facts]) => facts.length);
 }
 const weekTitle = () => `${shortDay(new Date(Date.now() - (WEEK - 1) * DAY))} to ${format(new Date(), { day: 'numeric', month: 'short', year: 'numeric' })}`;
