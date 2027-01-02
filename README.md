@@ -2,7 +2,7 @@
 
 One page with the latest versions, release notes and articles of the tools I follow.
 
-![The page with the news of the tools, day by day, and My tools in front of it](docs/screenshot.png)
+![The page with the news of the tools, day by day, with the Deadlines page and My tools in front of it](docs/screenshot.png)
 
 ## Build the page
 

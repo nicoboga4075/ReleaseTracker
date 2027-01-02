@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file. Dates are displayed in UTC.
 
+#### v1.5.0
+
+> 2 January 2027
+
+- ✨ Show the president of a company, found or given (1 January 2027) [`9185f90`](https://github.com/nicoboga4075/ReleaseTracker/commit/9185f90d572bcd2854accc6d7b3dd9cce17831f8)
+- ✨ Move the kinds of news above the list, with the total (1 January 2027) [`188dfa6`](https://github.com/nicoboga4075/ReleaseTracker/commit/188dfa6b0b564fd03eaf3e97b598ebb94d6c621f)
+- 💄 Separate the licenses from the prices with a dashed line (2 January 2027) [`51d4af0`](https://github.com/nicoboga4075/ReleaseTracker/commit/51d4af0639368292e9feab9f70aea434af494813)
+- ✨ Mark the news found since the last visit (2 January 2027) [`5533eeb`](https://github.com/nicoboga4075/ReleaseTracker/commit/5533eebc162eedc4ade8dabccf34e4865557f1a7)
+- ✨ Show when the versions and the models end (2 January 2027) [`665cd78`](https://github.com/nicoboga4075/ReleaseTracker/commit/665cd78ed73bbccb989bfe269239fa4f38e08d81)
+- ✨ Sum up the week, to copy or to send by email (2 January 2027) [`9fd00a1`](https://github.com/nicoboga4075/ReleaseTracker/commit/9fd00a1f375234052a0f004e0b53263dbbdf798c)
+- ✨ Search in every page (2 January 2027) [`317cc13`](https://github.com/nicoboga4075/ReleaseTracker/commit/317cc13545da4b5e6993960a64bc6f5ac9288251)
+- ✨ Tell in Windows what is important, even when the page is closed (2 January 2027) [`e063f2b`](https://github.com/nicoboga4075/ReleaseTracker/commit/e063f2b9918c01bcbe23a4755883bedb73aebb9a)
+
 #### v1.4.0
 
 > 1 January 2027
