@@ -181,9 +181,15 @@
     <output id="watch-work"></output>
   </details>
   <details id="computer" class="fold settings" hidden>
-    <summary><svg class="i" aria-hidden="true"><use href="#i-desktop"/></svg>This computer</summary>
+    <summary><svg class="i" aria-hidden="true"><use href="#i-desktop"/></svg>Startup and backup</summary>
     <label id="startup" hidden><input id="startup-on" type="checkbox">Start Release Tracker with Windows, without a window</label>
     <p id="startup-hint" class="hint" hidden>The news are then read, and the notifications sent, without opening the app first.</p>
+    <p class="hint">Your tools, your versions, your saved news, your words and your notifications, in one file: to keep it, or to take it to another computer.</p>
+    <div class="actions">
+      <button id="export" class="button" type="button"><svg class="i" aria-hidden="true"><use href="#i-arrow_download"/></svg>Export</button>
+      <button id="import" class="button" type="button"><svg class="i" aria-hidden="true"><use href="#i-arrow_upload"/></svg>Import</button>
+      <input id="import-file" type="file" accept=".json,application/json" aria-label="The file to import" hidden>
+    </div>
     <output id="computer-work"></output>
   </details>
   <output id="work"></output>

@@ -7,6 +7,7 @@ import { readFile, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { makeBackup, restoreBackup } from './backup-lib.mjs';
 import { nameCompany, namesLike, priceOf } from './company-lib.mjs';
 import { changeChoices, changeWords, isAvailable, notifyNews, readChoices, sendTest } from './notify-lib.mjs';
 import { cleaned, readSaved, saveEntry, unsaveEntry } from './saved-lib.mjs';
@@ -88,11 +89,11 @@ const send = (res, status, body) => {
   res.end(JSON.stringify(body));
 };
 
-async function readBody(req) {
+async function readBody(req, longest = 10_000) {
   let body = '';
   for await (const chunk of req) {
     body += chunk;
-    if (body.length > 10_000) throw new Error('The request is too long.');
+    if (body.length > longest) throw new Error('The request is too long.');
   }
   return JSON.parse(body || '{}');
 }
@@ -305,10 +306,24 @@ async function updateNow(res) {
   return send(res, 502, { error: 'No source could be read, the page keeps its last news: check the Internet connection.' });
 }
 
+// The data of another computer, or those of a day before, in the place of those of this one
+const LONGEST_FILE = 20_000_000;
+async function importAll(req, res) {
+  let done;
+  try {
+    done = await restoreBackup(await readBody(req, LONGEST_FILE), await readBuild());
+  } catch (error) {
+    return send(res, 400, { error: error instanceof SyntaxError ? 'This file is not an export of Release Tracker.' : error.message });
+  }
+  await build(done.read);
+  return send(res, 200, { tools: done.tools, saved: done.saved });
+}
+
 // What the page can change, by method and address; the id of the tool is in the address
 const CHANGES = [
   ['POST', /^\/api\/tools$/, ({ req, res, tools }) => addTool(req, res, tools)],
   ['DELETE', /^\/api\/tools$/, ({ req, res, tools }) => stopFollowingSeveral(req, res, tools)],
+  ['PUT', /^\/api\/backup$/, ({ req, res }) => importAll(req, res)],
   ['POST', /^\/api\/update$/, ({ res }) => updateNow(res)],
   ['POST', /^\/api\/stop$/, ({ res }) => stop(res)],
   ['DELETE', /^\/api\/tools\/([a-z0-9-]+)$/, ({ res, tools, id }) => stopFollowing(res, tools, id)],
@@ -426,6 +441,7 @@ const ANSWERS = {
   'GET /api/notify': async (req, res) => send(res, 200, await readChoices()),
   'PUT /api/notify': changeNotify,
   'POST /api/notify/test': testNotify,
+  'GET /api/backup': async (req, res) => send(res, 200, await makeBackup()),
   'PUT /api/words': watchWords,
   'GET /api/startup': async (req, res) => send(res, 200, { canStart, on: startsWithWindows() }),
   'PUT /api/startup': changeStartup,
@@ -502,7 +518,7 @@ const listen = (wanted) => new Promise((resolve, reject) => {
 });
 
 // The files of the app itself: build.mjs and the page (page.html, page.css, page.js) are read again at each build, these only when the app starts
-const CODE = ['app.mjs', 'company-lib.mjs', 'notify-lib.mjs', 'saved-lib.mjs', 'site-lib.mjs', 'startup-lib.mjs', 'tools-lib.mjs', 'used-lib.mjs', 'words-lib.mjs'].map((name) => join(ROOT, name));
+const CODE = ['app.mjs', 'backup-lib.mjs', 'company-lib.mjs', 'notify-lib.mjs', 'saved-lib.mjs', 'site-lib.mjs', 'startup-lib.mjs', 'tools-lib.mjs', 'used-lib.mjs', 'words-lib.mjs'].map((name) => join(ROOT, name));
 const isValid = (path) => new Promise((resolve) => {
   execFile(process.execPath, ['--check', path], { windowsHide: true }, (error) => resolve(!error));
 });

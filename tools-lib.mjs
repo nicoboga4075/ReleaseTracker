@@ -12,7 +12,7 @@ export const slug = (name) => name.toLowerCase().normalize('NFD').replace(/[Ì€-Í
 const readShared = async () => JSON.parse(await readFile(SHARED, 'utf8'));
 
 // What this computer adds and removes; nothing when tools.local.json does not exist
-async function readLocal() {
+export async function readLocal() {
   try {
     return { added: [], removed: [], aside: [], used: {}, ...JSON.parse(await readFile(LOCAL, 'utf8')) };
   } catch (error) {
@@ -20,6 +20,9 @@ async function readLocal() {
     throw new Error(`tools.local.json could not be read: ${error.message}`);
   }
 }
+
+// Puts the changes of another computer in the place of those of this one (backup-lib.mjs)
+export const replaceLocal = (local) => writeFile(LOCAL, `${JSON.stringify(local, null, 2)}\n`);
 
 // The union of the two files: the tools of tools.json without those removed here, then the tools added here.
 // A tool added here with the id of a tool of tools.json takes its place

@@ -53,4 +53,5 @@ function changeSaved(edit) {
 }
 
 export const saveEntry = (entry) => changeSaved((saved) => [entry, ...saved.filter((e) => !isSame(e, entry))]);
+export const replaceSaved = (entries) => changeSaved(() => entries);
 export const unsaveEntry = (entry) => changeSaved((saved) => saved.filter((e) => !isSame(e, entry)));

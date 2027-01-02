@@ -208,7 +208,7 @@ dialog::backdrop { background: rgb(10 13 20 / 70%); }
 #work.bad { color: var(--bad); }
 #work.good { color: var(--good); }
 #work.ask { color: var(--warn); }
-#work .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+:is(#work, .settings) .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 dialog[aria-busy=true] button, dialog[aria-busy=true] input, dialog[aria-busy=true] select { pointer-events: none; opacity: .5; }
 
 main { min-width: 0; padding: 16px 24px 40px 28px; }
@@ -328,7 +328,7 @@ button.chip:disabled { cursor: default; }
 .settings input:not([type=checkbox]):focus { border-color: var(--signal); outline: none; }
 .settings output { display: block; margin-top: 8px; }
 .settings output:empty { display: none; }
-.settings output.bad { color: var(--bad); } .settings output.good { color: var(--good); }
+.settings output.ask { color: var(--warn); } .settings output.bad { color: var(--bad); } .settings output.good { color: var(--good); }
 /* Saved: the news kept to read later, in the rows of the News page */
 #saved-view > p:first-child { color: var(--muted); }
 /* A tool no longer followed has no color of its own */

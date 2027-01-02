@@ -1620,6 +1620,44 @@ $('startup-on').onchange = async () => {
   }
   box.disabled = false;
 };
+// The user's own data in one file. An import says what the file holds, then asks before it takes the place of what is here
+$('export').onclick = async () => {
+  try {
+    const backup = await ask('GET', '/api/backup');
+    download(`release-tracker-${today()}.json`, JSON.stringify(backup, null, 2), 'application/json');
+    sayComputer('Exported: the file is in your downloads.', 'good');
+  } catch (error) {
+    sayComputer(error.message, 'bad');
+  }
+};
+const counted = (n, one, several) => `${n} ${n === 1 ? one : several}`;
+function askImport(backup) {
+  const parts = [counted(backup.tools?.added?.length ?? 0, 'tool of your own', 'tools of your own'), counted(backup.saved?.length ?? 0, 'saved piece of news', 'saved pieces of news'), counted(backup.notify?.words?.length ?? 0, 'word to watch', 'words to watch')];
+  sayComputer(`This file of ${fullDay(backup.at)} holds ${new Intl.ListFormat('en-GB').format(parts)}. It takes the place of everything that you have here, which is first kept in before-import.json.`, 'ask');
+  const yes = el('button', { type: 'button', className: 'button' }, icon('checkmark'), 'Import it');
+  const no = el('button', { type: 'button', className: 'button', onclick: () => sayComputer('') }, icon('dismiss'), 'Cancel');
+  yes.onclick = () => {
+    sayComputer('');
+    void change('Importing, and reading the news of the new tools: it can take a few minutes\u2026', () => ask('PUT', '/api/backup', backup), (a) => `Imported: ${counted(a.tools, 'tool', 'tools')} and ${counted(a.saved, 'saved piece of news', 'saved pieces of news')}.`);
+  };
+  $('computer-work').append(el('div', { className: 'actions' }, yes, no));
+  no.focus();
+}
+$('import').onclick = () => $('import-file').click();
+$('import-file').onchange = async () => {
+  const [file] = $('import-file').files;
+  // The same file can be chosen again
+  const text = await file?.text();
+  $('import-file').value = '';
+  if (!text) return;
+  try {
+    const backup = JSON.parse(text);
+    if (backup?.app !== 'release-tracker' || Number.isNaN(Date.parse(backup.at))) throw new Error('Not an export');
+    askImport(backup);
+  } catch {
+    sayComputer('This file is not an export of Release Tracker.', 'bad');
+  }
+};
 // The tooltips: the title of an element moves to data-tip, so that the browser does not show its own
 const tip = $('tip');
 let tipOf = null;
