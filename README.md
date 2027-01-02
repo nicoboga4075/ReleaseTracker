@@ -25,6 +25,8 @@ Double-click `Release Tracker.cmd`: the app starts without a window, and the pag
 - When another program uses the port, the app takes a free one and keeps it for its next starts.
 - A shortcut on the Desktop can start `Release Tracker.cmd`, with `assets/release-tracker.ico` as its icon.
 
+The button beside the name of the app chooses the theme: the one of the computer, light or dark.
+
 Each page has its own search, on what it shows: a name, a word of a title, a company, its CEO or its country, a month. It adds to the tools chosen on the left, and **Copy** and **Email**, on **This week**, only take what it leaves.
 
 ### News

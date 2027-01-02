@@ -2,8 +2,15 @@
 @font-face { font-family: Poppins; font-weight: 500; src: url(fonts/Poppins-Medium.ttf); font-display: swap; }
 @font-face { font-family: Poppins; font-weight: 600; src: url(fonts/Poppins-SemiBold.ttf); font-display: swap; }
 @font-face { font-family: Poppins; font-weight: 700; src: url(fonts/Poppins-Bold.ttf); font-display: swap; }
-/* The colors of the Open WebUI app */
-:root { --deep: #151A27; --page: #232A3B; --side: #1C2231; --card: #2E374D; --button: #39435C; --hover: #47526D; --line: #56627F; --text: #FFFFFF; --muted: #B9C3DA; --pop: #FFFFFF; --signal: #8FB4FF; --good: #5FE39A; --warn: #F2C38B; --bad: #FFB4A8; --sky: #8FB4FF; --article: #D2B8F2; --update: #EBD592; --soon: #F5B8E0; --new: #FFD54A; }
+/* The light theme, then the dark one, with the colors of the Open WebUI app. The page follows the one of the computer, unless the button of the header chose */
+:root { color-scheme: light dark;
+  --deep: light-dark(#E3E9F4, #151A27); --page: light-dark(#F3F5FA, #232A3B); --side: light-dark(#E9EDF6, #1C2231); --card: light-dark(#FFFFFF, #2E374D); --button: light-dark(#D9E1F0, #39435C); --hover: light-dark(#C7D2E8, #47526D); --line: light-dark(#B3BFD7, #56627F); --edge: light-dark(#B3BFD7, #3A4560);
+  --text: light-dark(#151A27, #FFFFFF); --muted: light-dark(#4A5670, #B9C3DA); --pop: light-dark(#151A27, #FFFFFF); --signal: light-dark(#2556CC, #8FB4FF); --good: light-dark(#116B3A, #5FE39A); --warn: light-dark(#8A4B00, #F2C38B); --bad: light-dark(#AF2418, #FFB4A8); --no: light-dark(#C62828, #FF6B6B);
+  --sky: light-dark(#2556CC, #8FB4FF); --article: light-dark(#7438B0, #D2B8F2); --update: light-dark(#6E5800, #EBD592); --soon: light-dark(#9C2A7E, #F5B8E0); --new: light-dark(#945B00, #FFD54A);
+  /* On a bright color, in both themes: the text, and the background of New */
+  --ink: #151A27; --flash: #FFD54A; }
+:root[data-theme=light] { color-scheme: light; }
+:root[data-theme=dark] { color-scheme: dark; }
 * { box-sizing: border-box; }
 html { background: var(--page); }
 #as-file { display: none; }
@@ -20,15 +27,17 @@ h1, h2, h3, p { margin: 0; }
 
 /* Header: the bars count the releases shown, week by week */
 header { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px; height: 112px; padding: 0 0 0 20px; background: var(--deep); overflow: hidden; }
-.badge { width: 68px; height: 68px; border-radius: 8px; background: #FFFFFF; display: grid; place-items: center; flex: none; }
+.badge { width: 68px; height: 68px; border-radius: 8px; background: var(--pop); display: grid; place-items: center; flex: none; }
 .badge svg { width: 38px; height: 38px; fill: var(--deep); }
 /* The stripes of the Docker Model Runner title: at the same heights of the letters as in its window */
-h1 { font-size: 38px; line-height: normal; font-weight: 700; color: #FFFFFF; white-space: nowrap;
+h1 { font-size: 38px; line-height: normal; font-weight: 700; color: var(--text); white-space: nowrap;
   -webkit-mask: linear-gradient(#000 45.5%, #0000 45.5% 47.5%, #000 47.5% 50.5%, #0000 50.5% 52.5%, #000 52.5% 55.5%, #0000 55.5% 57.5%, #000 57.5%);
   mask: linear-gradient(#000 45.5%, #0000 45.5% 47.5%, #000 47.5% 50.5%, #0000 50.5% 52.5%, #000 52.5% 55.5%, #0000 55.5% 57.5%, #000 57.5%); }
 /* The version, as next to the name in the windows of Open WebUI and Docker Model Runner */
-.version { margin-left: -2px; padding: 2px 9px 3px; border: 1px solid #3A4560; border-radius: 10px; font-size: 12px; font-weight: 500; line-height: 1.4; color: var(--muted); text-decoration: none; flex: none; }
+.version { margin-left: -2px; padding: 2px 9px 3px; border: 1px solid var(--edge); border-radius: 10px; font-size: 12px; font-weight: 500; line-height: 1.4; color: var(--muted); text-decoration: none; flex: none; }
 .version:hover, .version:focus-visible { color: var(--text); border-color: var(--muted); }
+#theme { margin-left: 0; }
+#theme:hover { background: var(--button); }
 #bars { margin: 0 0 0 auto; align-self: flex-end; display: flex; align-items: flex-end; gap: 4px; height: 100px; }
 #bars i { width: 22px; height: 100%; display: flex; flex-direction: column-reverse; gap: 4px; }
 #bars b { height: 13px; flex: none; border-radius: 3px; background: var(--tool); }
@@ -44,8 +53,11 @@ aside h2 { display: flex; align-items: center; gap: 10px; padding: 0 14px 10px; 
 #tools .pick small { grid-column: 3 / -1; }
 .pick:focus-visible { outline-offset: -2px; }
 .pick img { width: 26px; height: 26px; }
+/* A white logo on the light theme */
+:root[data-theme=light] img.white { filter: invert(1); }
+@media (prefers-color-scheme: light) { :root:not([data-theme=dark]) img.white { filter: invert(1); } }
 img.web { border-radius: 6px; object-fit: cover; }
-.initial { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; background: var(--tool); color: var(--deep); font-weight: 700; font-size: 14px; }
+.initial { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; background: var(--tool); color: var(--ink); font-weight: 700; font-size: 14px; }
 .day .initial { width: 28px; height: 28px; grid-row: 1 / span 2; align-self: center; }
 .pick svg { justify-self: center; }
 .pick strong { font-weight: 500; }
@@ -124,7 +136,7 @@ dialog::backdrop { background: rgb(10 13 20 / 70%); }
 .remove { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; border: 0; border-radius: 4px; background: none; color: var(--muted); }
 .remove:hover { background: var(--card); color: var(--bad); }
 .remove.yes { color: var(--good); }
-.remove.no { color: #FF6B6B; }
+.remove.no { color: var(--no); }
 .remove.yes:hover, .remove.no:hover { background: var(--button); }
 #followed .removed > :first-child { grid-column: 2; }
 .restore.alone { grid-column: 4 / -1; }
@@ -225,12 +237,12 @@ main { min-width: 0; padding: 16px 24px 40px 28px; }
 .chip { padding: 2px 10px; border-radius: 4px; background: var(--button); font-weight: 500; text-decoration: none; }
 .chip svg.i { width: 13px; height: 13px; margin: 0 3px 0 -3px; vertical-align: -2px; color: var(--new); }
 /* The latest news, models and versions */
-.new { display: inline-flex; align-items: center; gap: 3px; padding: 0 9px 0 6px; border-radius: 10px; background: var(--new); color: var(--deep); font-size: 12px; font-weight: 600; line-height: 20px; white-space: nowrap; }
+.new { display: inline-flex; align-items: center; gap: 3px; padding: 0 9px 0 6px; border-radius: 10px; background: var(--flash); color: var(--ink); font-size: 12px; font-weight: 600; line-height: 20px; white-space: nowrap; }
 .new svg.i { width: 13px; height: 13px; }
 .day h3 .new { margin-right: 8px; vertical-align: 1px; }
 .who .new { margin-left: auto; }
 .chip.retired { color: inherit; }
-.chip.retired svg.i { color: #FF6B6B; stroke: currentColor; stroke-width: 1; }
+.chip.retired svg.i { color: var(--no); stroke: currentColor; stroke-width: 1; }
 .chip:hover { background: var(--hover); }
 /* Companies: one card per company, with its share, its CEO and its news */
 #companies-view > p { color: var(--muted); }
@@ -322,7 +334,7 @@ main section > .search { max-width: 460px; margin-top: 14px; }
 .period input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .period span { display: block; padding: 10px 12px; font-weight: 500; border-radius: 4px; white-space: nowrap; }
 .period label:hover span { background: var(--hover); }
-.period input:checked + span { background: #FFFFFF; color: var(--deep); font-weight: 600; }
+.period input:checked + span { background: #FFFFFF; color: var(--ink); font-weight: 600; }
 .period input:focus-visible + span { outline: 2px solid var(--signal); outline-offset: 2px; }
 .button { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 42px; padding: 0 20px; border: 0; border-radius: 4px; background: var(--button); color: var(--text); font-weight: 500; text-decoration: none; }
 .button:hover:enabled { background: var(--hover); }
@@ -357,8 +369,8 @@ a { color: inherit; }
 .tag small { display: block; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
 .tag > span { min-width: 0; }
 /* News without a picture show the rocket of Release Tracker */
-.day .thumb.default { display: grid; place-items: center; background: #FFFFFF; }
-.day .thumb.default svg { width: 40px; height: 40px; fill: var(--deep); }
+.day .thumb.default { display: grid; place-items: center; background: light-dark(var(--button), #FFFFFF); }
+.day .thumb.default svg { width: 40px; height: 40px; fill: var(--ink); }
 @media (max-width: 760px) { .day .thumb.default { display: none; } }
 #more { margin: 28px auto 0; display: flex; }
 /* The link of a piece of news covers its row: Save and Share stay above it */
@@ -368,14 +380,14 @@ a { color: inherit; }
 .share:hover, .save:hover { background: var(--hover); }
 .share:hover, .save:not(.saved):hover { color: var(--text); }
 .share svg, .save svg { width: 18px; height: 18px; }
-#share { position: absolute; inset: auto; margin: 0; width: 210px; padding: 6px; border: 1px solid #3A4560; border-radius: 10px; background: var(--deep); color: var(--text); box-shadow: 0 8px 24px rgb(5 8 15 / 55%); }
+#share { position: absolute; inset: auto; margin: 0; width: 210px; padding: 6px; border: 1px solid var(--edge); border-radius: 10px; background: var(--deep); color: var(--text); box-shadow: 0 8px 24px rgb(5 8 15 / 55%); }
 #share :is(a, button) { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border: 0; border-radius: 6px; background: none; color: inherit; font: 500 13.5px/1.4 Poppins, "Segoe UI", sans-serif; text-align: left; text-decoration: none; cursor: pointer; }
 #share :is(a, button):hover { background: var(--button); }
 #share svg { width: 18px; height: 18px; flex: none; }
 #share .good { color: var(--good); } #share .bad { color: var(--bad); }
 /* One tooltip for the whole page, above the dialog too, in place of those of the browser */
-#tip { white-space: pre-line; position: fixed; inset: auto; margin: 0; width: max-content; max-width: min(320px, calc(100vw - 16px)); padding: 8px 13px 9px; border: 1px solid #3A4560; border-radius: 8px; background: var(--deep); color: var(--text); box-shadow: 0 8px 24px rgb(5 8 15 / 55%); font: 500 12.5px/1.45 Poppins, "Segoe UI", sans-serif; overflow: visible; overflow-wrap: anywhere; text-wrap: pretty; pointer-events: none; }
-#tip::after { content: ''; position: absolute; left: var(--arrow); top: -6px; width: 10px; height: 10px; margin-left: -5px; border: solid #3A4560; border-width: 1px 0 0 1px; border-radius: 2px 0 0; background: var(--deep); transform: rotate(45deg); }
+#tip { white-space: pre-line; position: fixed; inset: auto; margin: 0; width: max-content; max-width: min(320px, calc(100vw - 16px)); padding: 8px 13px 9px; border: 1px solid var(--edge); border-radius: 8px; background: var(--deep); color: var(--text); box-shadow: 0 8px 24px rgb(5 8 15 / 55%); font: 500 12.5px/1.45 Poppins, "Segoe UI", sans-serif; overflow: visible; overflow-wrap: anywhere; text-wrap: pretty; pointer-events: none; }
+#tip::after { content: ''; position: absolute; left: var(--arrow); top: -6px; width: 10px; height: 10px; margin-left: -5px; border: solid var(--edge); border-width: 1px 0 0 1px; border-radius: 2px 0 0; background: var(--deep); transform: rotate(45deg); }
 #tip.above::after { top: auto; bottom: -6px; transform: rotate(225deg); }
 @media (prefers-reduced-motion: no-preference) { #tip:popover-open { animation: tip 120ms ease-out; } @keyframes tip { from { opacity: 0; } } }
 #empty { margin-top: 60px; text-align: center; }
@@ -391,7 +403,7 @@ footer svg.i { width: 16px; height: 16px; }
   body { grid-template: auto auto 1fr auto / minmax(0, 1fr); }
   header { height: 84px; gap: 12px; padding: 0 16px; }
   .badge { width: 48px; height: 48px; } .badge svg { width: 28px; height: 28px; }
-  h1 { font-size: 26px; }
+  h1 { font-size: clamp(14px, 5vw, 26px); }
   #filters { position: static; max-height: none; padding: 14px 16px; }
   aside h2 { padding: 0 0 8px; }
   #filters .search { margin: 0 0 10px; } #no-tool { padding: 0; }

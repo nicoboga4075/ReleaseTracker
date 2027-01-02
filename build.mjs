@@ -586,7 +586,7 @@ function keepLastNews(id, found) {
 const results = await Promise.all(TOOLS.map(async ({ sources, logo, logoUrl, agents, models: _, found: isFound, company: given, ...tool }) => {
   const kept = only && !only.includes(tool.id) && last.tools.find((t) => t.id === tool.id);
   if (kept) {
-    return { tool: { ...kept, name: tool.name, color: tool.color, license: tool.license, pricing: tool.pricing, founded: tool.founded, president: tool.president, creators: tool.creators, country: tool.country }, entries: newsIn(last, tool.id) };
+    return { tool: { ...kept, name: tool.name, color: tool.color, license: tool.license, pricing: tool.pricing, founded: tool.founded, president: tool.president, creators: tool.creators, country: tool.country, isWhite: tool.isWhite }, entries: newsIn(last, tool.id) };
   }
   const found = new Map();
   const failed = [];

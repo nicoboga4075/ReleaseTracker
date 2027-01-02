@@ -33,11 +33,12 @@ function icon(name) {
   return svg;
 }
 // The logo of a tool, or its initial in its color when tools.json gives no picture
+// A white one ("isWhite" in tools.json) is black in the light theme
 // A logo from the web (the picture of the GitHub account, the icon of the feed) gives way to the initial if it cannot load
 function logo(tool) {
   const initial = () => el('span', { className: `initial t-${tool.id}`, textContent: tool.name.replace(/[^\p{L}\p{N}]/gu, '').charAt(0).toUpperCase() });
   if (!tool.logo) return initial();
-  const img = el('img', { src: tool.logo, alt: '', className: tool.logo.startsWith('https:') ? 'web' : '' });
+  const img = el('img', { src: tool.logo, alt: '', className: [tool.logo.startsWith('https:') && 'web', tool.isWhite && 'white'].filter(Boolean).join(' ') });
   img.onerror = () => img.replaceWith(initial());
   return img;
 }
@@ -125,6 +126,24 @@ function showUpdating(isUpdating) {
   parentElement.querySelector('use').setAttribute('href', isUpdating ? '#i-arrow_reset' : '#i-checkmark');
 }
 showUpdating(false);
+
+// The theme: the one of the computer, or the light or the dark one that the button chose
+const THEMES = { '': ['dark_theme', 'as on the computer'], light: ['weather_sunny', 'light'], dark: ['weather_moon', 'dark'] };
+function paintTheme() {
+  const { theme } = document.documentElement.dataset;
+  const [glyph, name] = THEMES[theme] ?? THEMES[''];
+  $('theme').querySelector('use').setAttribute('href', `#i-${glyph}`);
+  nameButton($('theme'), `Theme: ${name}`);
+}
+$('theme').onclick = () => {
+  const names = Object.keys(THEMES);
+  const theme = names[(names.indexOf(document.documentElement.dataset.theme) + 1) % names.length];
+  document.documentElement.dataset.theme = theme;
+  localStorage.setItem('theme', theme);
+  paintTheme();
+  showTip($('theme'));
+};
+paintTheme();
 
 // The last visit: the page remembers when it was last used. After half an hour without a move, the next one is a new visit,
 // and the news found since then are marked; a page that reloads by itself is not a visit
@@ -247,16 +266,23 @@ function sayNone(id, view, count, text) {
 // The news saved for later: the app keeps them whole in saved.json, for every browser and whatever its port
 const saved = new Map();
 const keyOf = (e) => `${e.url} ${e.title}`;
+// Once shown, a tooltip is in data-tip and no longer in the title
+function tipText(button, text) {
+  if (button.dataset.tip) {
+    button.dataset.tip = text;
+    button.setAttribute('aria-description', text);
+  } else button.title = text;
+}
+function nameButton(button, text) {
+  button.setAttribute('aria-label', text);
+  tipText(button, text);
+}
 function paintSave(button) {
   const isSaved = saved.has(button.dataset.key);
   const text = isSaved ? 'Unsave' : 'Save for later';
   button.classList.toggle('saved', isSaved);
   button.setAttribute('aria-label', `${text}: ${button.dataset.title}`);
-  // Once shown, a tooltip is in data-tip and no longer in the title
-  if (button.dataset.tip) {
-    button.dataset.tip = text;
-    button.setAttribute('aria-description', text);
-  } else button.title = text;
+  tipText(button, text);
   button.querySelector('use').setAttribute('href', isSaved ? '#i-bookmark_filled' : '#i-bookmark');
 }
 function showSavedState() {

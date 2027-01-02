@@ -3,9 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark">
+<meta name="color-scheme" content="light dark">
 <!-- Opened as a file (double-click on index.html), the page only tells how to open it -->
 <script>if (location.protocol === 'file:') document.documentElement.classList.add('file');</script>
+<!-- The theme chosen, before anything shows -->
+<script>document.documentElement.dataset.theme = localStorage.getItem('theme') ?? '';</script>
 <title>Release Tracker</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Ccircle cx='10' cy='10' r='10' fill='%23151A27'/%3E%3Cpath d='M5 13h2v2H5zm4-4h2v6H9zm4-4h2v10h-2z' fill='white'/%3E%3C/svg%3E">
 <link rel="alternate" type="application/atom+xml" title="Release Tracker" href="feed.xml">
@@ -19,6 +21,7 @@
   <div class="badge"><svg aria-hidden="true"><use href="#i-rocket"/></svg></div>
   <h1>Release Tracker</h1>
   <a class="version" href="https://github.com/nicoboga4075/ReleaseTracker/releases/tag/v<!-- version -->" title="What is new in version <!-- version -->">v<!-- version --></a>
+  <button id="theme" class="icon-button" type="button"><svg class="i" aria-hidden="true"><use href="#i-dark_theme"/></svg></button>
   <figure id="bars" aria-label="News shown, per week and per tool"></figure>
 </header>
 <aside aria-label="Filters">

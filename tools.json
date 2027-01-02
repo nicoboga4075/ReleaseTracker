@@ -60,6 +60,7 @@
     "pricing": "freemium",
     "president": "Greg Brockman",
     "logo": "chatgpt.png",
+    "isWhite": true,
     "company": { "name": "OpenAI", "wikidata": "Q21708200" },
     "endoflife": "openai-api-models",
     "sources": [
