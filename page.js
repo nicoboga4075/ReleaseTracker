@@ -6,11 +6,11 @@ const { tools } = data;
 const entries = [...data.entries];
 const TYPES = [
   ['model', 'AI models', 'bot'], ['update', 'New and improved', 'sparkle'], ['beta', 'Beta or preview', 'beaker'],
-  ['security', 'Security fixes', 'shield_checkmark'], ['retired', 'Retired', 'prohibited'], ['article', 'Articles', 'news'],
+  ['incident', 'Hacks and leaks', 'warning'], ['security', 'Security fixes', 'shield_checkmark'], ['retired', 'Retired', 'prohibited'], ['article', 'Articles', 'news'],
   ['upcoming', 'Coming soon', 'calendar_ltr'],
 ];
 // What each kind of news holds, shown when the pointer rests on it
-const HINTS = { upcoming: 'The articles of TestingCatalog and NewsIA about what the companies prepare or test' };
+const HINTS = { incident: 'The articles about a hack, a cyberattack, or stolen or leaked data', upcoming: 'The articles of TestingCatalog and NewsIA about what the companies prepare or test' };
 const PERIODS = [[30, '30 days'], [91, '3 months'], [183, '6 months'], [365, '1 year'], [0, 'All']];
 const START = 183;
 // Clear filters shows all the news, of every period
@@ -257,7 +257,7 @@ function newsRow(e) {
   });
   const image = images.length > 1 ? el('span', { className: 'logos' }, ...images) : images[0];
   // An article names its site (testingcatalog.com, newsia.fr) and the minutes it takes to read
-  const site = ['article', 'upcoming'].includes(e.type) ? e.site || new URL(e.url).hostname.replace(/^www\./, '') : '';
+  const site = ['article', 'incident', 'upcoming'].includes(e.type) ? e.site || new URL(e.url).hostname.replace(/^www\./, '') : '';
   const details = [site && el('small', { textContent: site, title: site }), e.read && el('small', { textContent: `${e.read} min read` })].filter(Boolean);
   const label = details.length ? el('span', {}, name, ...details) : name;
   const row = el('li', { className: `t-${e.tool}` }, image, el('h3', {}, ...(isUnseen(e) ? [el('span', { className: 'unseen', title: 'Found since your last visit' })] : []), ...(isWithin(e.date, 1) ? [newBadge('Out today or yesterday')] : []), ...(e.watched ?? watchedIn(e)).map(watchedBadge), el('a', { href: e.url, target: '_blank', rel: 'noopener', textContent: e.title })), el('span', { className: `tag ${id}` }, icon(glyph), label));
@@ -573,7 +573,7 @@ function weekOf(list) {
   const ends = deadlinesIn(list).filter((d) => d.kind !== 'earliest' && d.date <= limit).map((d) => ({ ...d, what: ENDS[d.kind] }));
   const byDate = (a, b) => b.date.localeCompare(a.date);
   return [
-    ['New models and versions', newVersions(list).sort(byDate)], ['New agents and products', newAgents(list).sort(byDate)], ['Security fixes', newsOf(list, 'security')],
+    ['Hacks and leaks', newsOf(list, 'incident')], ['New models and versions', newVersions(list).sort(byDate)], ['New agents and products', newAgents(list).sort(byDate)], ['Security fixes', newsOf(list, 'security')],
     ['Retired or to be retired', newsOf(list, 'retired')], ['Companies', companyNews(list).sort(byDate)], [`Ending in the next ${NEAR} days`, ends],
   ].filter(([, facts]) => facts.length);
 }
@@ -1535,7 +1535,7 @@ $('stop').onclick = async () => {
   }
 };
 // The notifications of Windows: each box is kept at once
-const TOLD = [['model', 'New models'], ['security', 'Security fixes'], ['retired', 'Retired'], ['deadline', 'What ends within 7 days'], ['ceo', 'Changes of CEO']];
+const TOLD = [['model', 'New models'], ['incident', 'Hacks and leaks'], ['security', 'Security fixes'], ['retired', 'Retired'], ['deadline', 'What ends within 7 days'], ['ceo', 'Changes of CEO']];
 const boxesOf = (id) => [...$(id).querySelectorAll('input')];
 function paintNotify({ on, kinds, muted }) {
   $('notify-on').checked = on;

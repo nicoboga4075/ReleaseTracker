@@ -9,16 +9,19 @@ import { cleanWords, finderOf } from './words-lib.mjs';
 const FILE = new URL('./notify.json', import.meta.url);
 const DRAFT = new URL('./notify.json.tmp', import.meta.url);
 const ICON = fileURLToPath(new URL('./assets/release-tracker.ico', import.meta.url));
-const KINDS = { model: 'New model', security: 'Security fix', retired: 'Retired', deadline: 'Ends soon', ceo: 'Change of CEO' };
+const KINDS = { model: 'New model', incident: 'Hack or leak', security: 'Security fix', retired: 'Retired', deadline: 'Ends soon', ceo: 'Change of CEO' };
 // An end is told a week before
 const SOON = 7;
 export const isAvailable = process.platform === 'win32';
 
 // Nothing is sent until it is turned on in My tools
-const START = { on: false, kinds: Object.keys(KINDS), muted: [], words: [], at: '', ceos: {}, told: [] };
+// known: the kinds that existed at the last choice, so that a new one is told without being ticked
+const FIRST = ['model', 'security', 'retired', 'deadline', 'ceo'];
+const START = { on: false, kinds: Object.keys(KINDS), known: Object.keys(KINDS), muted: [], words: [], at: '', ceos: {}, told: [] };
 async function readNotify() {
   try {
-    return { ...START, ...JSON.parse(await readFile(FILE, 'utf8')) };
+    const kept = { ...START, known: FIRST, ...JSON.parse(await readFile(FILE, 'utf8')) };
+    return { ...kept, kinds: [...kept.kinds, ...START.known.filter((k) => !kept.known.includes(k))], known: START.known };
   } catch (error) {
     if (error.code === 'ENOENT') return { ...START };
     throw error;

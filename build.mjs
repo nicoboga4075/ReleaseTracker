@@ -8,6 +8,7 @@ import { agentsInNews, agentsInPress, productsInNews, retiredIn } from './agents
 import { coinsOf, companyOf, isSoftware, lowerWords, oneOf, originOf, priceOf, search } from './company-lib.mjs';
 import { deadlinesOf, lifecycleOf, productNamed } from './deadlines-lib.mjs';
 import { articlesOf, catalogOf, hasDomain, productsOfSite, productsOfWikipedia, siteOfProduct } from './site-lib.mjs';
+import { isIncident } from './incident-lib.mjs';
 import { readTools } from './tools-lib.mjs';
 import { usedOf } from './used-lib.mjs';
 
@@ -367,6 +368,9 @@ const TOOLS = await readTools();
 const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7).split(',').filter(Boolean);
 const LAST = new URL('./dist/data.json', import.meta.url);
 const lastBuild = existsSync(LAST) ? JSON.parse(await readFile(LAST, 'utf8')) : { tools: [], entries: [] };
+const isArticle = (e) => ['article', 'upcoming'].includes(e.type);
+// The hacks and leaks are found again at the end of each build
+for (const e of lastBuild.entries) if (e.type === 'incident') e.type = 'article';
 const last = only ? lastBuild : { tools: [], entries: [] };
 
 const MODELS = [/\b(?:GPT-?\d|GPT-Live|o[1-9]\b|DALL.E)/, /\b(?:Opus|Sonnet|Haiku|Fable|Mythos) \d/, /\bGemini (?:[A-Z][a-z]+ ){0,3}\d/];
@@ -975,6 +979,8 @@ const symbols = await Promise.all((await readdir(icons)).filter((f) => f.endsWit
   return `<symbol id="i-${file.slice(0, -4)}" viewBox="0 0 20 20">${svg.replace(/^[\s\S]*?<svg[^>]*>|<\/svg>\s*$/g, '')}</symbol>`;
 }));
 
+// Last, as an incident is an article like the others for all that is found in the news above
+for (const e of entries) if (isArticle(e) && isIncident(e.title)) e.type = 'incident';
 const json = JSON.stringify({ updated: now.toISOString(), tools, entries });
 const data = json.replaceAll('<', String.raw`\u003c`);
 const page = (await readFile(new URL('./page.html', import.meta.url), 'utf8'))

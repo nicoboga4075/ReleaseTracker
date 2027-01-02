@@ -40,6 +40,7 @@ The release notes and articles, day by day.
 - **Find a tool**, above the list on the left, shortens it as you type: the name of a tool or of its company (Anthropic for Claude). The tools already chosen stay in view.
 - **Tick one or several tools** on the left to see only their news; none ticked shows them all.
 - **The line above this list** says how many tools are selected. Its box selects all the tools in view, or none, the cross displays all news again, and the bin removes those selected: **My tools** opens and asks first.
+- **Hacks and leaks** keeps the articles whose title tells of a hack, a cyberattack, or stolen or leaked data (`incident-lib.mjs`), in English or in French. Advice about security and rumors are left out.
 - **Coming soon** keeps the articles of TestingCatalog and NewsIA about what a company prepares or tests.
 - **My words**, in the same row, keeps the news with one of the words to watch (see **The gear**), which are marked in every list.
 - **Share**, at the end of each piece of news, copies its link or sends it by email, on LinkedIn or with another app.
@@ -56,7 +57,7 @@ The news saved with their bookmark, to read later. The tools chosen on the left 
 
 ### This week
 
-What matters in the last 7 days, for the tools chosen on the left: the new models, versions, agents and products, the security fixes, what is retired, the news of the companies, and what ends in the next 30 days. **Copy** takes it with its links, for a document or a message; **Email** opens an email with its text, without the links, and cut when it is too long for Windows.
+What matters in the last 7 days, for the tools chosen on the left: the hacks and leaks, the new models, versions, agents and products, the security fixes, what is retired, the news of the companies, and what ends in the next 30 days. **Copy** takes it with its links, for a document or a message; **Email** opens an email with its text, without the links, and cut when it is too long for Windows.
 
 ### Models, agents and versions
 
@@ -133,7 +134,7 @@ The gear next to **Tools** opens **My tools**, the list of all of them, with its
 - When the company of a new tool is already followed (Google, with Gemini), the page asks first. Added anyway, the tools share one card on the Companies page.
 - **Edit** changes the name of a tool, its repository, its feed, its agents, its company, its SIREN, its DUNS number, its president or the founding date of its company (`2012` or `2012-09-04`, before the one found: Legal2Digital is older than its entry in the French register). Its other sources stay the same. When a new address cannot be read, the tool stays as it was.
 - **Remove** stops following a tool, and it goes to the end of the list: **Add back** follows it again, as it was. **Forget** takes away for good a tool that you had added.
-- **Notifications**, off at first and for Windows only, tells what is important even when the page is closed: new models, security fixes, what is retired, what ends within 7 days and the changes of CEO, for the tools chosen. The app must be running; an update sends one notification at most, and a click on it opens the page. **Windows + N** opens the notification center of Windows, with those that were missed. The choices are in `notify.json`, on this computer (Git ignores it). The first one writes the name and the icon of Release Tracker in the registry of your account (`HKCU\Software\Classes\AppUserModelId\ReleaseTracker`).
+- **Notifications**, off at first and for Windows only, tells what is important even when the page is closed: new models, hacks and leaks, security fixes, what is retired, what ends within 7 days and the changes of CEO, for the tools chosen. The app must be running; an update sends one notification at most, and a click on it opens the page. **Windows + N** opens the notification center of Windows, with those that were missed. The choices are in `notify.json`, on this computer (Git ignores it). The first one writes the name and the icon of Release Tracker in the registry of your account (`HKCU\Software\Classes\AppUserModelId\ReleaseTracker`).
 - **Words to watch**: up to 20 words or names, separated by commas. The news with one of them in their title or their text are marked, and the notifications, when they are on, tell them whatever their kind. They are in `notify.json` too.
 - **Startup and backup**: a box starts the app with Windows, without a window and without opening the page, by a shortcut in the Startup folder of your account, for Windows only. **Export** puts your tools, your versions, your saved news, your words and your notifications in one file; **Import** reads it, on this computer or another one. It asks first, as it takes the place of what is there, kept before in `before-import.json` (Git ignores it), which can be imported to go back.
 - **Update now** reads every tool again at once.
