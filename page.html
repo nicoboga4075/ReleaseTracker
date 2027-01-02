@@ -39,9 +39,15 @@
     <a href="#news"><svg class="i" aria-hidden="true"><use href="#i-news"/></svg>News</a>
     <a href="#saved"><svg class="i" aria-hidden="true"><use href="#i-bookmark"/></svg>Saved<span id="saved-count" class="n"></span></a>
     <a href="#models"><svg class="i" aria-hidden="true"><use href="#i-bot"/></svg>Models, agents and versions</a>
+    <a href="#deadlines"><svg class="i" aria-hidden="true"><use href="#i-calendar_clock"/></svg>Deadlines</a>
     <a href="#companies"><svg class="i" aria-hidden="true"><use href="#i-building"/></svg>Companies</a>
   </nav>
   <div id="failed"></div>
+  <section id="deadlines-view" aria-label="Deadlines" hidden>
+    <p>What ends soon: the versions that will no longer get fixes, and the models and features to be retired. The dates come from <a href="https://endoflife.date">endoflife.date</a> and from the release notes of the tools: open one to check it.</p>
+    <div id="deadlines-list"></div>
+    <p id="no-deadline" class="note" hidden>No date is known for the tools chosen.</p>
+  </section>
   <section id="models-view" aria-label="Models, agents and versions" hidden>
     <p>The newest model or version of each tool, as its own release notes give it, and its agents, assistants and products in the news of the last 6 months. Click one to read its notes.</p>
     <ul id="cards"></ul>

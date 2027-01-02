@@ -8,6 +8,7 @@
     "logo": "claude.png",
     "company": { "name": "Anthropic", "wikidata": "Q116758847" },
     "creators": { "Claude Code": "Boris Cherny" },
+    "endoflife": "claude",
     "sources": [
       {
         "type": "claude-changelog",
@@ -60,6 +61,7 @@
     "president": "Greg Brockman",
     "logo": "chatgpt.png",
     "company": { "name": "OpenAI", "wikidata": "Q21708200" },
+    "endoflife": "openai-api-models",
     "sources": [
       {
         "type": "chatgpt-release-notes",
@@ -150,6 +152,7 @@
     "company": { "name": "Python Software Foundation", "wikidata": "Q83818" },
     "creators": { "Python": "Guido van Rossum" },
     "logo": "python.png",
+    "endoflife": "python",
     "sources": [
       {
         "type": "python-releases",
@@ -206,6 +209,7 @@
     "pricing": "free",
     "logo": "dotnet.png",
     "company": { "name": "Microsoft", "wikidata": "Q2283" },
+    "endoflife": "dotnet",
     "sources": [
       {
         "type": "dotnet-releases",
@@ -228,6 +232,7 @@
     "pricing": "free",
     "country": "US",
     "logo": "javascript.png",
+    "endoflife": "nodejs",
     "sources": [
       {
         "type": "github",

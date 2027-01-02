@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs';
 import { cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { agentsInNews, agentsInPress, productsInNews, retiredIn } from './agents-lib.mjs';
 import { coinsOf, companyOf, isSoftware, lowerWords, oneOf, originOf, priceOf, search } from './company-lib.mjs';
+import { deadlinesOf, lifecycleOf, productNamed } from './deadlines-lib.mjs';
 import { articlesOf, catalogOf, hasDomain, productsOfSite, productsOfWikipedia, siteOfProduct } from './site-lib.mjs';
 import { readTools } from './tools-lib.mjs';
 
@@ -557,6 +558,20 @@ async function originFor({ id, name, country }, given, company) {
     return { ...(last?.of === of ? last : { code: sure }), ...dated };
   }
 }
+// When its versions or its models end, from endoflife.date, asked again after a day. "endoflife" in tools.json names it there;
+// for the others, a product with the same name is looked for (Neo4j)
+async function lifecycleFor({ id, name, endoflife }) {
+  const last = lastBuild.tools.find((t) => t.id === id)?.lifecycle;
+  const of = endoflife ?? name;
+  if (last?.of === of && now - new Date(last.at) < 864e5) return last;
+  try {
+    const product = endoflife ?? await productNamed(name, (url) => once(url, () => get(url)).then((res) => res.clone()));
+    return { at: now.toISOString(), of, ...(product ? await lifecycleOf(product, name, get) : { list: [] }) };
+  } catch (error) {
+    warn(`${name}, the end of its versions: ${error.message}`);
+    return last?.of === of ? last : undefined;
+  }
+}
 // The news of a tool in a build
 const newsIn = (build, id) => build.entries.filter((e) => e.tool === id || e.also?.includes(id)).map((e) => ({ ...e, tool: id, also: undefined }));
 // A source that could not be read (no Internet connection, a site that does not answer) loses nothing:
@@ -587,8 +602,8 @@ const results = await Promise.all(TOOLS.map(async ({ sources, logo, logoUrl, age
   if (failed.length) keepLastNews(tool.id, found);
   const [products, press, company, pressModels] = await Promise.all([productsFor(tool, sources, agents, given), pressOf(tool), companyFor({ ...tool, company: given }), pressModelsOf({ ...tool, sources, isFound, company: given })]);
   const software = await softwareFor(tool, sources, company);
-  const origin = await originFor(tool, given, company);
-  return { tool: { ...tool, logo: logoOf(logo, logoUrl), failed, press, company, software, origin, pressModels, products }, entries: [...found.values()], unread: failed.length + (pressKept.has(tool.id) ? 1 : 0) >= sources.length };
+  const [origin, lifecycle] = await Promise.all([originFor(tool, given, company), lifecycleFor(tool)]);
+  return { tool: { ...tool, logo: logoOf(logo, logoUrl), failed, press, company, software, origin, lifecycle, pressModels, products }, entries: [...found.values()], unread: failed.length + (pressKept.has(tool.id) ? 1 : 0) >= sources.length };
 }));
 // Nothing at all could be read: the page stays as it is, with the time of its last update, and the app tries again in 10 minutes
 if (!only && lastBuild.entries.length && results.length && results.every((r) => r.unread)) {
@@ -937,7 +952,7 @@ function agentsOf({ id, name: toolName, sources, agents = [] }, { press, company
 }
 // Azure, on a site of Microsoft: the press about it names the models of others (MAI Code 2, Windows 11)
 const isProduct = ({ name, site }, company) => Boolean(site && company && company.name !== name && hasDomain(site, company.name));
-const tools = results.map((r, i) => ({ ...r.tool, versions: versionsOf(r.tool, { models: !isProduct(r.tool, TOOLS[i].company), ...TOOLS[i] }), agents: agentsOf(TOOLS[i], r.tool) }));
+const tools = results.map((r, i) => ({ ...r.tool, versions: versionsOf(r.tool, { models: !isProduct(r.tool, TOOLS[i].company), ...TOOLS[i] }), agents: agentsOf(TOOLS[i], r.tool), deadlines: deadlinesOf(entries.filter((e) => e.tool === r.tool.id), r.tool.lifecycle, now) }));
 
 const icons = new URL('./assets/icons/', import.meta.url);
 const symbols = await Promise.all((await readdir(icons)).filter((f) => f.endsWith('.svg')).map(async (file) => {

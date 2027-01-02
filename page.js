@@ -329,6 +329,7 @@ function show(keep) {
   $('empty').hidden = found.length > 0;
   // Always shown, so that it does not move the other controls; it only works once a filter is set
   $('clear').disabled = !(state.tool.size || state.type.size || state.words.length || state.isUnseen || state.days !== ALL);
+  showDeadlines();
   showModels();
   showCompanies();
   showSaved();
@@ -364,6 +365,45 @@ function openShare(button, { title, url }) {
   menu.style.top = `${(above ? at.top - menu.offsetHeight - 4 : at.bottom + 4) + window.scrollY}px`;
   copy.focus({ preventScroll: true });
 }
+// The line of a fact, on the Deadlines page: its day, its tool, what it is and its link
+const shortDay = (date) => format(date, { day: 'numeric', month: 'short' });
+function factRow({ t, date, note, isNear, name, url, by = t.name, what }) {
+  return el('li', { className: `t-${t.id}` },
+    el('time', { dateTime: date }, shortDay(date), ...(note ? [el('small', { className: isNear ? 'near' : '', textContent: note })] : [])),
+    logo(t),
+    el('span', {}, el('a', { href: url, target: '_blank', rel: 'noopener', textContent: name }), el('small', { textContent: by })),
+    el('span', { className: 'what', textContent: what ?? '' }));
+}
+const factList = (title, rows) => el('section', { className: 'facts' }, el('h2', { textContent: title }), el('ul', {}, ...rows));
+const toolsChosen = () => tools.filter((t) => !state.tool.size || state.tool.has(t.id));
+
+// The Deadlines page. The models of a tool that end on the same day share one line
+const ENDS = { fixes: 'Only security fixes after this day', support: 'End of support', model: 'Retired', earliest: 'Not retired before this day', news: 'Said in its release notes' };
+const today = () => new Date().toLocaleDateString('sv');
+function deadlinesIn(list) {
+  const groups = new Map();
+  for (const t of list) {
+    for (const d of (t.deadlines ?? []).filter((o) => o.date >= today())) {
+      const id = `${t.id} ${d.date} ${d.kind} ${d.kind === 'news' ? d.name : ''}`;
+      if (groups.has(id)) groups.get(id).names.push(d.name);
+      else groups.set(id, { ...d, t, names: [d.name] });
+    }
+  }
+  return [...groups.values()].map((d) => ({ ...d, name: new Intl.ListFormat('en-GB').format(d.names) })).sort((a, b) => a.date.localeCompare(b.date));
+}
+const NEAR = 30;
+function deadlineRow(d) {
+  const days = Math.round((Date.parse(d.date) - Date.parse(today())) / DAY);
+  const note = days > NEAR * 3 ? '' : new Intl.RelativeTimeFormat('en-GB', { numeric: 'auto' }).format(days, 'day');
+  return factRow({ ...d, note, isNear: days <= NEAR && d.kind !== 'earliest', what: ENDS[d.kind] });
+}
+function showDeadlines() {
+  const months = new Map();
+  for (const d of deadlinesIn(toolsChosen())) months.set(d.date.slice(0, 7), [...(months.get(d.date.slice(0, 7)) ?? []), d]);
+  $('deadlines-list').replaceChildren(...[...months].map(([month, list]) => factList(format(month, { month: 'long', year: 'numeric' }), list.map(deadlineRow))));
+  $('no-deadline').hidden = months.size > 0;
+}
+
 // The Models page: the tools chosen on the left, or all of them
 const outOn = (v) => `Out on ${format(v.date, { day: 'numeric', month: 'short', year: 'numeric' })}`;
 const away = (v, className) => el('a', { href: v.url, target: '_blank', rel: 'noopener', title: outOn(v), className }, ...(className === 'chip' && isWithin(v.date, 7) ? [icon('flash')] : []), v.name);
@@ -549,13 +589,11 @@ async function readPrices() {
 setInterval(readPrices, 60_000);
 document.addEventListener('visibilitychange', readPrices);
 // The page shown comes from the address (#saved, #models, #companies), so that a reload keeps it
+const VIEWS = new Set(['news', 'saved', 'models', 'deadlines', 'companies']);
 function showView() {
-  const shown = ['#saved', '#models', '#companies'].includes(location.hash) ? location.hash : '#news';
-  $('saved-view').hidden = shown !== '#saved';
+  const shown = VIEWS.has(location.hash.slice(1)) ? location.hash : '#news';
+  for (const view of VIEWS) $(`${view}-view`).hidden = shown !== `#${view}`;
   if (shown === '#saved') showSaved();
-  $('models-view').hidden = shown !== '#models';
-  $('companies-view').hidden = shown !== '#companies';
-  $('news-view').hidden = shown !== '#news';
   for (const a of document.querySelectorAll('.views a')) a.setAttribute('aria-current', String(a.hash === shown && 'page'));
   fitTools();
   void readPrices();
