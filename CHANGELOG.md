@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file. Dates are displayed in UTC.
 
+#### v1.6.0
+
+> 2 January 2027
+
+- ✨ Follow the light or dark theme of the computer, or choose one (2 January 2027) [`a879e95`](https://github.com/nicoboga4075/ReleaseTracker/commit/a879e95205813a3bc7976b3dd73d81fd6773f877)
+- ✨ Start with Windows, without a window (2 January 2027) [`8e3ce7c`](https://github.com/nicoboga4075/ReleaseTracker/commit/8e3ce7c3305d308d3600c4a7247441268f625143)
+- ✨ Watch words in the news, on the page and in the notifications (2 January 2027) [`51298ac`](https://github.com/nicoboga4075/ReleaseTracker/commit/51298ac08ed55f02cc75fd957ac8c04a54d714ed)
+- ✨ Add the deadlines to a calendar (2 January 2027) [`94c661d`](https://github.com/nicoboga4075/ReleaseTracker/commit/94c661dad010083fa4e067b1acd661f6947aa36c)
+- ✨ Follow the version in use, its releases since and the end of its fixes (2 January 2027) [`ee663a8`](https://github.com/nicoboga4075/ReleaseTracker/commit/ee663a8f3272737407e4ab59f31156986f16f741)
+- ✨ Export and import the tools, the saved news and the settings (2 January 2027) [`3cb074d`](https://github.com/nicoboga4075/ReleaseTracker/commit/3cb074d0c4d8716014e6a2906a5fd5309795f8ce)
+- ✨ Show the hacks and the leaks (2 January 2027) [`6fe3ba8`](https://github.com/nicoboga4075/ReleaseTracker/commit/6fe3ba88c05f800a292a7d348476f91423a7bf61)
+- ✨ Find the hacks and the leaks of the companies in the press (2 January 2027) [`cf9473a`](https://github.com/nicoboga4075/ReleaseTracker/commit/cf9473aaea0281361eb4bd089ade1e454e5ccc96)
+- ✨ Show the share before and after a hack or a leak (2 January 2027) [`abc0533`](https://github.com/nicoboga4075/ReleaseTracker/commit/abc0533fd2bfa92f484d8d6fdc21e9810863e0e7)
+- ♻️ Keep what ends soon on the Deadlines page only (2 January 2027) [`e9511ec`](https://github.com/nicoboga4075/ReleaseTracker/commit/e9511ec9b46bc113edc1c3c0a9baee593f7eb556)
+
 #### v1.5.0
 
 > 2 January 2027

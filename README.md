@@ -57,6 +57,8 @@ The news saved with their bookmark, to read later. The tools chosen on the left 
 
 ### This week
 
+![This week in the light theme: the hacks and leaks, with the share before and after, then the news of the companies](docs/this-week.png)
+
 What matters in the last 7 days, for the tools chosen on the left: the hacks and leaks, the new models, versions, agents and products, the security fixes, what is retired and the news of the companies. What ends soon is on **Deadlines**. **Copy** takes it with its links, for a document or a message; **Email** opens an email with its text, without the links, and cut when it is too long for Windows.
 
 ### Models, agents and versions
