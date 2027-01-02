@@ -5,7 +5,7 @@
 import { existsSync } from 'node:fs';
 import { cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { agentsInNews, agentsInPress, productsInNews, retiredIn } from './agents-lib.mjs';
-import { coinsOf, companyOf, isSoftware, lowerWords, oneOf, originOf, priceOf, search } from './company-lib.mjs';
+import { closesOf, coinsOf, companyOf, isSoftware, lowerWords, oneOf, originOf, priceOf, search, shareAround } from './company-lib.mjs';
 import { deadlinesOf, lifecycleOf, productNamed } from './deadlines-lib.mjs';
 import { articlesOf, catalogOf, hasDomain, productsOfSite, productsOfWikipedia, siteOfProduct } from './site-lib.mjs';
 import { isHarmless, isIncident } from './incident-lib.mjs';
@@ -985,6 +985,22 @@ const symbols = await Promise.all((await readdir(icons)).filter((f) => f.endsWit
 
 // Last, as an incident is an article like the others for all that is found in the news above
 for (const e of entries) if (isArticle(e) && isIncident(e.title)) e.type = 'incident';
+// The share before and after each hack or leak of a listed company. An article and the press that tell the same one, in the same days, have the same dates
+async function addShares(tool) {
+  const { symbol, events = [] } = tool.company ?? {};
+  const told = events.filter((e) => e.kind === 'incident');
+  const written = entries.filter((e) => e.type === 'incident' && e.tool === tool.id && now - new Date(e.date) < 183 * 864e5);
+  if (!symbol || !(told.length || written.length)) return;
+  try {
+    const shares = await once(`closes ${symbol}`, () => closesOf(symbol));
+    for (const e of told) e.share = shareAround(e.date, shares);
+    for (const e of written) e.share = told.find((o) => Math.abs(new Date(o.date) - new Date(e.date)) <= 3 * 864e5)?.share ?? shareAround(e.date, shares);
+  } catch (error) {
+    // The dates read at the last build stay
+    warn(`${tool.name}, its share around a hack: ${error.message}`);
+  }
+}
+await Promise.all(tools.map(addShares));
 const json = JSON.stringify({ updated: now.toISOString(), tools, entries });
 const data = json.replaceAll('<', String.raw`\u003c`);
 const page = (await readFile(new URL('./page.html', import.meta.url), 'utf8'))

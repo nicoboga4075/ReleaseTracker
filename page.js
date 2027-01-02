@@ -429,13 +429,25 @@ function openShare(button, { title, url }) {
   }
   openMenu(button, 'Share', items);
 }
+// The share of a listed company before and after a hack or a leak
+const SHARE_HINT = 'The last close before the news, then the close of the next day of the market, or of the same day until then. Other news can move a share too.';
+const percentOf = (change) => `${change < 0 ? '\u2212' : '+'}${Math.abs(change).toFixed(2)}%`;
+const changeAround = ({ before, after }) => (after ? (after[1] / before[1] - 1) * 100 : null);
+function aroundRow(share) {
+  if (!share) return [];
+  const { currency, before, after } = share;
+  const at = ([day, price]) => `${money(price, currency)} on ${shortDay(day)}`;
+  if (!after) return [el('small', { className: 'around', title: SHARE_HINT, textContent: `Share: ${at(before)}, the market has not closed since` })];
+  const change = changeAround(share);
+  return [el('small', { className: 'around', title: SHARE_HINT }, 'Share ', el('b', { className: change < 0 ? 'down' : 'up', textContent: percentOf(change) }), `: ${at(before)}, ${at(after)}`)];
+}
 // The line of a fact, on the pages This week and Deadlines: its day, its tool, what it is and its link
 const shortDay = (date) => format(date, { day: 'numeric', month: 'short' });
-function factRow({ t, date, day = shortDay(date), note, isNear, name, url, by = t.name, what, actions = [] }) {
+function factRow({ t, date, day = shortDay(date), note, isNear, name, url, by = t.name, what, share, actions = [] }) {
   return el('li', { className: `t-${t.id}` },
     el('time', { dateTime: date }, day, ...(note ? [el('small', { className: isNear ? 'near' : '', textContent: note })] : [])),
     logo(t),
-    el('span', {}, el('a', { href: url, target: '_blank', rel: 'noopener', textContent: name }), el('small', { textContent: by })),
+    el('span', {}, el('a', { href: url, target: '_blank', rel: 'noopener', textContent: name }), el('small', { textContent: by }), ...aroundRow(share)),
     el('span', { className: 'what', textContent: what ?? '' }), ...actions);
 }
 const isFactFound = (view, { t, name, by = '', what = '', date }, title = '') => isFound(view, `${t.name} ${name} ${by} ${what} ${title} ${format(date, { day: 'numeric', month: 'long', year: 'numeric' })}`);
@@ -558,14 +570,14 @@ function newVersions(list) {
   });
 }
 const newAgents = (list) => list.flatMap((t) => (t.agents ?? []).filter((a) => !a.retired && inWeek(a.released)).map((a) => ({ t, name: a.name, url: a.url, date: a.released })));
-const newsOf = (list, type) => entries.filter((e) => e.type === type && inWeek(e.date) && toolsOf(e).some((id) => list.includes(byId[id]))).map((e) => ({ t: byId[e.tool], name: e.title, url: e.url, date: e.date }));
+const newsOf = (list, type) => entries.filter((e) => e.type === type && inWeek(e.date) && toolsOf(e).some((id) => list.includes(byId[id]))).map((e) => ({ t: byId[e.tool], name: e.title, url: e.url, date: e.date, share: e.share }));
 // Two tools can share a company (Microsoft and .NET), and the press repeats an event: three titles for each company
 function companyNews(list, isWanted) {
   const seen = new Set();
   return list.flatMap((t) => {
     if (!t.company?.name || seen.has(t.company.name)) return [];
     seen.add(t.company.name);
-    return (t.company.events ?? []).filter((e) => isWanted(e.kind) && inWeek(e.date)).slice(0, 3).map((e) => ({ t, name: e.title, url: e.url, date: e.date, by: `${t.company.name}, in ${e.site}`, what: EVENTS[e.kind] }));
+    return (t.company.events ?? []).filter((e) => isWanted(e.kind) && inWeek(e.date)).slice(0, 3).map((e) => ({ t, name: e.title, url: e.url, date: e.date, by: `${t.company.name}, in ${e.site}`, what: EVENTS[e.kind], share: e.share }));
   });
 }
 // What a hack or a leak is, as its title says: the first that fits
@@ -584,14 +596,15 @@ function weekOf(list) {
   ].filter(([, facts]) => facts.length);
 }
 const weekTitle = () => `${shortDay(new Date(Date.now() - (WEEK - 1) * DAY))} to ${format(new Date(), { day: 'numeric', month: 'short', year: 'numeric' })}`;
-const factText = (f) => `${shortDay(f.date)}, ${f.by ?? f.t.name}: ${f.name}`;
+const shareText = ({ share }) => (share?.after ? ` (share ${percentOf(changeAround(share))})` : '');
+const factText = (f) => `${shortDay(f.date)}, ${f.by ?? f.t.name}: ${f.name}${shareText(f)}`;
 function weekText(sections, withLinks) {
   const line = (f) => ['-', factText(f), ...(withLinks ? [f.url] : [])].join(' ');
   return [`Release Tracker, ${weekTitle()}`, ...sections.map(([title, facts]) => [title, ...facts.map(line)].join('\n'))].join('\n\n');
 }
 // For a document or an email: titles, lists and links
 function weekHtml(sections) {
-  const line = (f) => el('li', {}, `${shortDay(f.date)}, ${f.by ?? f.t.name}: `, el('a', { href: f.url, textContent: f.name }));
+  const line = (f) => el('li', {}, `${shortDay(f.date)}, ${f.by ?? f.t.name}: `, el('a', { href: f.url, textContent: f.name }), shareText(f));
   return el('div', {}, el('h2', { textContent: `Release Tracker, ${weekTitle()}` }), ...sections.flatMap(([title, facts]) => [el('h3', { textContent: title }), el('ul', {}, ...facts.map(line))])).innerHTML;
 }
 // Windows cuts the longer addresses, and an email opens with its text in one
@@ -728,7 +741,7 @@ function range(name, { low, high }, stock) {
   bar.style.setProperty('--at', `${at}%`);
   return el('div', { className: 'range' }, el('b', { textContent: name }), bar, el('span', { textContent: `Lowest ${money(low, stock.currency)}` }), el('span', { textContent: `Highest ${money(high, stock.currency)}` }));
 }
-const changeOf = (stock) => (Number.isFinite(stock.change) ? [el('span', { className: stock.change < 0 ? 'down' : 'up', textContent: `${stock.change < 0 ? '−' : '+'}${Math.abs(stock.change).toFixed(2)}%`, title: 'Since the close of the day before' })] : []);
+const changeOf = (stock) => (Number.isFinite(stock.change) ? [el('span', { className: stock.change < 0 ? 'down' : 'up', textContent: percentOf(stock.change), title: 'Since the close of the day before' })] : []);
 // The prices of several cryptocurrencies, one on each line
 function coinRow(coin) {
   const stock = prices[coin.symbol] ?? coin.stock;
@@ -822,7 +835,7 @@ function founderRows(its) {
 }
 const eventRows = (events = []) => Object.entries(EVENTS).flatMap(([kind, name]) => {
   const list = events.filter((e) => e.kind === kind);
-  return list.length ? [el('h4', { textContent: name }), el('ul', {}, ...list.map((e) => el('li', {}, el('a', { href: e.url, target: '_blank', rel: 'noopener', textContent: e.title }), el('small', { textContent: `${longDay(e.date)}, ${e.site}` }))))] : [];
+  return list.length ? [el('h4', { textContent: name }), el('ul', {}, ...list.map((e) => el('li', {}, el('a', { href: e.url, target: '_blank', rel: 'noopener', textContent: e.title }), el('small', { textContent: `${longDay(e.date)}, ${e.site}` }), ...aroundRow(e.share))))] : [];
 });
 // One card for a company, with the names of its other tools: Microsoft, .NET
 function companyCard([t, ...others]) {

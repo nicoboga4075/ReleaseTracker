@@ -50,6 +50,26 @@ export async function priceOf(symbol) {
   };
 }
 
+// The closes of a share in the last year, [day, price], the days being those of its market. The price of a session under way is no close
+export async function closesOf(symbol) {
+  const { chart } = await getJson(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=1y&interval=1d`);
+  const { meta, timestamp = [], indicators } = chart.result[0];
+  const dayOf = (seconds) => new Date((seconds + meta.gmtoffset) * 1000).toISOString().slice(0, 10);
+  const session = meta.currentTradingPeriod?.regular;
+  const open = session && Date.now() / 1000 < session.end ? dayOf(session.start) : '';
+  const closes = timestamp.map((t, i) => [dayOf(t), indicators.quote[0].close?.[i]]).filter(([day, price]) => day !== open && Number.isFinite(price));
+  return { currency: meta.currency, closes };
+}
+// The share around a hack or a leak: the last close before its day, then the one of the next session, as it can be known after the close.
+// Until then the close of the same day, or none when the market has not opened since
+export function shareAround(date, { currency, closes }) {
+  const before = closes.findLast(([day]) => day < date);
+  if (!before) return undefined;
+  const [same, next] = closes.filter(([day]) => day >= date);
+  const after = (same?.[0] === date && next) || same;
+  return { currency, before, after: after ?? null };
+}
+
 // The eight most valuable cryptocurrencies, without those that only follow the dollar or another coin
 export async function topCoins() {
   const { finance } = await getJson('https://query1.finance.yahoo.com/v1/finance/screener/predefined/saved?scrIds=all_cryptocurrencies_us&count=40');
@@ -284,14 +304,18 @@ function stories(list, ignored) {
   const common = new Set([...GENERIC, ...HARM_TITLES, ...ignored, ...lowerWords(list.map((e) => e.title))]);
   const sites = new Map();
   for (const e of list) for (const w of new Set(namesIn(e.title, common))) sites.set(w, (sites.get(w) ?? new Set()).add(e.site));
-  const weight = (e) => Math.max(0, ...namesIn(e.title, common).map((w) => sites.get(w).size));
+  const best = (e) => namesIn(e.title, common).sort((a, b) => sites.get(b).size - sites.get(a).size)[0];
+  const weight = (e) => sites.get(best(e))?.size ?? 0;
   const found = [];
   for (const e of [...list].sort((a, b) => a.date.localeCompare(b.date))) {
     const story = found.at(-1);
     if (story && Date.parse(e.date) - Date.parse(story.at(-1).date) <= 3 * DAY) story.push(e);
     else found.push([e]);
   }
-  return found.map((story) => ({ ...[...story].sort((a, b) => weight(b) - weight(a) || a.title.length - b.title.length)[0], date: story[0].date }));
+  return found.map((story) => {
+    const [shown] = [...story].sort((a, b) => weight(b) - weight(a) || a.title.length - b.title.length);
+    return { ...shown, date: story[0].date, word: weight(shown) > 1 ? best(shown) : undefined };
+  });
 }
 
 // The news of the company, the newest first: at most 3 of each kind, and 5 acquisitions
@@ -324,7 +348,16 @@ async function eventsOf({ names, tool, ceo, listed, isFrench }, rss) {
   const listings = of('listing', listing).filter((e) => !e.title.endsWith('?'));
   const about = person.filter((e) => e.title.includes(ceo) && names.some((n) => e.title.includes(n)) && !changes.some((c) => c.url === e.url)).map((e) => ({ ...e, kind: 'about' }));
   const incidents = stories([...of('incident', harm).filter(isConfirmed), ...of('incident', harmInFrench)].filter((e) => !GUESS.test(e.title) && !isHarmless(e.title) && !e.title.endsWith('?')), ignored);
-  return [...newest(first), ...newest(incidents), ...newest(group(acquisitions, ignored), 5), ...newest(listings), ...newest(about)];
+  // The first titles of a story are often written otherwise: those of the 3 days before with its name (Sift) give its first day, when
+  // two sites have them: one alone can be dated too early
+  const isOurs = (title) => [...names, tool].some((n) => title.includes(n));
+  const dated = await Promise.all(incidents.slice(-3).map(async (e) => {
+    const list = e.word ? await search(`"${names[0]}" ${e.word}`, rss) : [];
+    const before = list.filter((o) => o.title.includes(e.word) && isOurs(o.title) && o.date < e.date && Date.parse(e.date) - Date.parse(o.date) <= 3 * DAY).sort((a, b) => a.date.localeCompare(b.date));
+    const second = before.find((o) => o.site !== before[0].site);
+    return { ...e, date: second?.date ?? e.date };
+  }));
+  return [...newest(first), ...newest(dated), ...newest(group(acquisitions, ignored), 5), ...newest(listings), ...newest(about)];
 }
 
 async function entityOf(given, toolName) {

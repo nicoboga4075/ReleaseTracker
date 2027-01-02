@@ -40,7 +40,7 @@ The release notes and articles, day by day.
 - **Find a tool**, above the list on the left, shortens it as you type: the name of a tool or of its company (Anthropic for Claude). The tools already chosen stay in view.
 - **Tick one or several tools** on the left to see only their news; none ticked shows them all.
 - **The line above this list** says how many tools are selected. Its box selects all the tools in view, or none, the cross displays all news again, and the bin removes those selected: **My tools** opens and asks first.
-- **Hacks and leaks** keeps the articles whose title tells of a hack, a cyberattack, or stolen or leaked data (`incident-lib.mjs`), in English or in French. Advice about security and rumors are left out. Those that only the press tells are on **This week** and on the card of the company.
+- **Hacks and leaks** keeps the articles whose title tells of a hack, a cyberattack, or stolen or leaked data (`incident-lib.mjs`), in English or in French. Advice about security and rumors are left out. Those that only the press tells are on **This week** and on the card of the company. When it is on the stock market, its share is given before and after: the last close before the first title, then the close of the next day of the market (or of the same day until then), by Yahoo Finance. Other news can move a share too.
 - **Coming soon** keeps the articles of TestingCatalog and NewsIA about what a company prepares or tests.
 - **My words**, in the same row, keeps the news with one of the words to watch (see **The gear**), which are marked in every list.
 - **Share**, at the end of each piece of news, copies its link or sends it by email, on LinkedIn or with another app.
