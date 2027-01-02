@@ -8,7 +8,7 @@ import { agentsInNews, agentsInPress, productsInNews, retiredIn } from './agents
 import { coinsOf, companyOf, isSoftware, lowerWords, oneOf, originOf, priceOf, search } from './company-lib.mjs';
 import { deadlinesOf, lifecycleOf, productNamed } from './deadlines-lib.mjs';
 import { articlesOf, catalogOf, hasDomain, productsOfSite, productsOfWikipedia, siteOfProduct } from './site-lib.mjs';
-import { isIncident } from './incident-lib.mjs';
+import { isHarmless, isIncident } from './incident-lib.mjs';
 import { readTools } from './tools-lib.mjs';
 import { usedOf } from './used-lib.mjs';
 
@@ -522,7 +522,11 @@ async function companyFor(tool) {
     const company = await once(`company ${given ?? tool.name} ${tool.company ? '' : tool.name}`, () => companyOf(tool, rss));
     const at = company?.events === null ? new Date(0) : now;
     if (company?.events === null) console.log(`${tool.name}, the news of its company: Google News did not answer, tried again at the next update`);
-    return { at: at.toISOString(), given, ...company, events: company?.events ?? known?.events ?? [] };
+    // Google News sometimes answers without what it gave before: the hacks and the leaks already found stay
+    const events = company?.events ?? known?.events ?? [];
+    const isNew = company?.events?.some((e) => e.kind === 'incident');
+    const kept = isNew || !company?.events ? [] : (known?.events ?? []).filter((e) => e.kind === 'incident' && !isHarmless(e.title) && now - new Date(e.date) < 183 * 864e5);
+    return { at: at.toISOString(), given, ...company, events: [...kept, ...events] };
   } catch (error) {
     warn(`${tool.name}, its company: ${error.message}`);
     return known;

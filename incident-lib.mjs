@@ -20,4 +20,29 @@ const GENERAL_START = ['how', 'comment', 'why', 'pourquoi', 'what is', 'guide'];
 const GENERAL = ['against', 'avoid', 'contre', 'defend', 'defending', 'defenders?', 'detect', 'detecting', 'detection', 'éviter', 'fight', 'fighting',
   'prevent', 'preventing', 'prevention', 'protect', 'protecting', 'protection', 'protéger', 'stop', 'stopping'];
 const IN_GENERAL = new RegExp(`^${wordsOf(GENERAL_START)}|${wordsOf(GENERAL)}`, 'iu');
-export const isIncident = (title) => !IN_GENERAL.test(title) && HAPPENED.some((test) => test.test(title));
+// An attack that failed took nothing, and some titles say that there was none
+const FAILED = new RegExp(wordsOf([
+  'no (?:breach|cyber-?attack|hack|leak)', 'not (?:a|an|hacked|breached)', 'denies', 'dément', 'rules out', 'attempts?', 'attempted', 'blocked', 'blocks', 'échoue',
+  'failed', 'foils?', 'foiled', 'thwarts?', 'thwarted', 'tentatives?', 'tried to', 'unsuccessful',
+]), 'iu');
+export const isHarmless = (title) => IN_GENERAL.test(title) || FAILED.test(title);
+export const isIncident = (title) => !isHarmless(title) && HAPPENED.some((test) => test.test(title));
+
+// The press speaks of many companies in such a title: the one followed must be the victim, or the one that lets the data out, and not
+// the one that warns of an attack on others ("Microsoft says hackers hit ConnectWise") nor the maker of a stolen object
+const HARM = `(?:breach|hack|leak|ransomware|cyber-?attack|theft|stolen|(?:data|privacy|security) incident|piratage|cyberattaque|fuite|vol de données)`;
+const BY_MISTAKE = String.raw`['"\u2018\u201C]?(?:unintentionally|unintentional|mistakenly|accidentally|accidental|erroneously|erroneous)['"\u2019\u201D]?`;
+export function incidentsOf(company) {
+  const start = String.raw`^(?:[^:]{1,30}: )?${company}(?!\p{L})`;
+  const whole = String.raw`(?=$|['\u2019]s |[,.:;]| (?:again|and|by|code|data|for|in|source|systems|through|using|via|with)(?!\p{L}))`;
+  return [
+    String.raw`${start} (?:acknowledges|admits|apologi[sz]es|confirms|discloses|investigates|investigating|notifies|probes|suffers|confirme|enquête|reconnaît|subit)(?!\p{L}).{0,60}(?<!\p{L})${HARM}`,
+    String.raw`${start}.{0,40}(?<!\p{L})${BY_MISTAKE} (?:sent|sending|shared|sharing|exposed|leaked)`,
+    String.raw`${start} (?:admits|apologi[sz]es (?:for|after)|discloses) (?:\p{L}+ )?(?:sending|sharing) `,
+    String.raw`${start} (?:was |is |has been |gets? |est |a été )?(?:hacked|breached|piratée?)(?=$|[,.:;]| (?:again|by|for|in|par|via)(?!\p{L}))`,
+    String.raw`${start} (?:was |is |est |a été )?(?:hit|targeted|touchée?|victime|visée?) (?:by|d['\u2019]une?|de|par) .{0,40}(?:attack|hack|ransom|attaque|pirat|fuite|vol )`,
+    String.raw`(?<!\p{L})(?:attackers?|gang|group|guys|hackers?|researchers) .{0,30}(?<!\p{L})(?:break into|breach|breached|broke into|hacked|hacked into|hit|steal|stole|target|targeted) ${company}${whole}`,
+    String.raw`(?<!\p{L})${company}(?:['\u2019]s)? (?:AI |customer |source |user ){0,2}(?:code|data|privacy|security) (?:breach|leak|theft)(?! claim)`,
+    String.raw`(?<!\p{L})(?:cyber-?attaque|fuite de données|piratage|vol de données)(?!\p{L}).{0,30} (?:chez|contre|de|touche|vise) ${company}(?!\p{L})`,
+  ].map((p) => new RegExp(p, 'iu'));
+}

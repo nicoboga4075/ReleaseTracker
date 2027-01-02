@@ -40,7 +40,7 @@ The release notes and articles, day by day.
 - **Find a tool**, above the list on the left, shortens it as you type: the name of a tool or of its company (Anthropic for Claude). The tools already chosen stay in view.
 - **Tick one or several tools** on the left to see only their news; none ticked shows them all.
 - **The line above this list** says how many tools are selected. Its box selects all the tools in view, or none, the cross displays all news again, and the bin removes those selected: **My tools** opens and asks first.
-- **Hacks and leaks** keeps the articles whose title tells of a hack, a cyberattack, or stolen or leaked data (`incident-lib.mjs`), in English or in French. Advice about security and rumors are left out.
+- **Hacks and leaks** keeps the articles whose title tells of a hack, a cyberattack, or stolen or leaked data (`incident-lib.mjs`), in English or in French. Advice about security and rumors are left out. Those that only the press tells are on **This week** and on the card of the company.
 - **Coming soon** keeps the articles of TestingCatalog and NewsIA about what a company prepares or tests.
 - **My words**, in the same row, keeps the news with one of the words to watch (see **The gear**), which are marked in every list.
 - **Share**, at the end of each piece of news, copies its link or sends it by email, on LinkedIn or with another app.
@@ -98,6 +98,7 @@ The company behind each tool, once when it has several (Microsoft and .NET). A n
 | CEO, and since when | Now | Wikidata, or the press when Wikidata is late | Every 6 hours |
 | City, size, SIREN, SIRET and last accounts of a French company, and its CEO when Wikidata does not know it (Soft Concept) | Now | [French register of companies](https://annuaire-entreprises.data.gouv.fr) | Every 6 hours |
 | Change of CEO, listing on the stock market | Last 6 months | Google News | Every 6 hours |
+| Hacks and leaks, each story once, when two sites tell it (one in the French press, for a French company) | Last 6 months | Google News | Every 6 hours |
 | Acquisitions | Last 18 months | Google News | Every 6 hours |
 
 The DUNS number comes from Wikidata, which rarely has it. Otherwise the card of a French company opens the free search of Dun & Bradstreet, and the number found there goes in **More options**, when the tool is added or with **Edit** (or `--duns`). The card of a French company also links to its page on Pappers, Societe.com and Infogreffe. These sites are only opened by a click: the page reads nothing from them.

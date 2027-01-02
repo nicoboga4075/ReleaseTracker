@@ -1,6 +1,8 @@
 // What is public about the company behind a tool: its CEO (Wikidata), the price of its share (Yahoo Finance),
-// and the news of a change of CEO, an acquisition or a listing on the stock market (Google News).
+// and the news of a change of CEO, an acquisition, a hack, a leak or a listing on the stock market (Google News).
 // No account and no key. Shared by build.mjs and app.mjs, which reads the prices again while the page is open.
+import { incidentsOf, isHarmless } from './incident-lib.mjs';
+
 const DAY = 864e5;
 const YEAR = 365 * DAY;
 // Wikidata gives a number to each kind of fact (P) and to each thing (Q): https://www.wikidata.org/wiki/Property:P169
@@ -185,6 +187,7 @@ function patterns(names, ceo) {
       ...(ceo ? [new RegExp(String.raw`(?<!\p{L})${safe(ceo)} ${LEAVES}(?! from (?:the )?(?:board|stage))`, 'iu')] : []),
     ],
     acquisition: [new RegExp(`${start}(?: (?:officially|reportedly))? (?:acquires|buys|snaps up|to acquire|to buy|agrees to (?:acquire|buy)|completes (?:its )?(?:acquisition|purchase) of|acquired by|bought by) (?!into )(.+)`, 'iu')],
+    incident: incidentsOf(company),
     listing: [new RegExp(String.raw`${start}(?=[ ']).{0,70}(?<![\p{L}-])(?:IPO|initial public offering|goes public|go public|stock market debut|Nasdaq debut|NYSE debut)(?!\p{L})`, 'iu')],
   };
 }
@@ -269,8 +272,30 @@ async function checkCeo(ceo, names, rss) {
   return { name, since: null, before: null, url: list.find((e) => e.title.includes(name)).url, press: true };
 }
 
+// Another site tells it in the same days
+const isConfirmed = (e, _, all) => all.some((o) => o.site !== e.site && Math.abs(Date.parse(o.date) - Date.parse(e.date)) <= 3 * DAY);
+// The hacks and the leaks: the titles of a same story follow each other. The one shown holds the name that most sites give (Sift),
+// and the story has the day of its first title
+const HARM_WORDS = ['breach', 'hacked', 'hackers', 'cyberattack', '"data leak"', 'leaked'];
+const MISTAKE_WORDS = ['unintentionally', 'mistakenly', '"user data"', 'apologizes', 'discloses'];
+const FRENCH_HARM_WORDS = ['cyberattaque', 'piratage', 'piraté', '"fuite de données"', '"vol de données"'];
+const HARM_TITLES = ['admits', 'attack', 'breach', 'code', 'confirms', 'cyber', 'cyberattack', 'data', 'discloses', 'hack', 'hacked', 'hackers', 'leak', 'model', 'models', 'new', 'says', 'security', 'stolen', 'tech', 'user', 'users'];
+function stories(list, ignored) {
+  const common = new Set([...GENERIC, ...HARM_TITLES, ...ignored, ...lowerWords(list.map((e) => e.title))]);
+  const sites = new Map();
+  for (const e of list) for (const w of new Set(namesIn(e.title, common))) sites.set(w, (sites.get(w) ?? new Set()).add(e.site));
+  const weight = (e) => Math.max(0, ...namesIn(e.title, common).map((w) => sites.get(w).size));
+  const found = [];
+  for (const e of [...list].sort((a, b) => a.date.localeCompare(b.date))) {
+    const story = found.at(-1);
+    if (story && Date.parse(e.date) - Date.parse(story.at(-1).date) <= 3 * DAY) story.push(e);
+    else found.push([e]);
+  }
+  return found.map((story) => ({ ...[...story].sort((a, b) => weight(b) - weight(a) || a.title.length - b.title.length)[0], date: story[0].date }));
+}
+
 // The news of the company, the newest first: at most 3 of each kind, and 5 acquisitions
-async function eventsOf({ names, tool, ceo, listed }, rss) {
+async function eventsOf({ names, tool, ceo, listed, isFrench }, rss) {
   const match = patterns(names, ceo);
   const of = (kind, list) => list.flatMap((e) => {
     const m = match[kind].map((p) => p.exec(e.title)).find(Boolean);
@@ -280,21 +305,26 @@ async function eventsOf({ names, tool, ceo, listed }, rss) {
   const newest = (list, most = 3) => list.sort((a, b) => b.date.localeCompare(a.date)).slice(0, most).map(show);
   const who = `intitle:"${names[0]}"`;
   const ignored = [...names, ...tool.split(' ')].map((n) => n.toLowerCase());
-  const [ceoNews, bought, listing, person] = await Promise.all([
+  const [ceoNews, bought, listing, person, harm, harmInFrench] = await Promise.all([
     search(`${who} (CEO OR "chief executive") ("steps down" OR resigns OR ousted OR appoints OR names)`, rss),
     // One search for each name: Google News answers badly to a long list of words
     Promise.all(names.map((n) => search(['acquires', 'buys', 'to acquire', 'to buy'].map((verb) => `"${n} ${verb}"`).join(' OR '), rss, ACQUISITION_DAYS))).then((lists) => lists.flat()),
     // A company on the stock market for more than a year has no listing to come
     listed && Date.now() - Date.parse(listed) > YEAR ? [] : search(`${who} IPO`, rss),
     ceo ? search(`intitle:"${ceo}"`, rss) : [],
+    // Two searches, as Google News answers badly to a long list of words
+    Promise.all([HARM_WORDS, MISTAKE_WORDS].map((words) => search(`${who} (${words.join(' OR ')})`, rss))).then((lists) => [...new Map(lists.flat().map((e) => [e.url, e])).values()]),
+    // The French press tells more of the French companies
+    isFrench ? search(`${who} (${FRENCH_HARM_WORDS.join(' OR ')})`, rss, NEWS_DAYS, true) : [],
   ]);
   // A change of CEO is told by many sites on the same day: the first one is enough
-  const changes = of('ceo', [...ceoNews, ...person]).filter((e) => !GUESS.test(e.title) && !e.title.endsWith('?')).filter((e, _, all) => all.some((o) => o.site !== e.site && Math.abs(Date.parse(o.date) - Date.parse(e.date)) <= 3 * DAY));
+  const changes = of('ceo', [...ceoNews, ...person]).filter((e) => !GUESS.test(e.title) && !e.title.endsWith('?')).filter(isConfirmed);
   const first = changes.sort((a, b) => a.date.localeCompare(b.date)).filter((e, i, all) => !i || Date.parse(e.date) - Date.parse(all[i - 1].date) > 14 * DAY);
   const acquisitions = of('acquisition', bought).filter((e) => !NOT_COMPANY.test(e.about) && !e.title.endsWith('?'));
   const listings = of('listing', listing).filter((e) => !e.title.endsWith('?'));
   const about = person.filter((e) => e.title.includes(ceo) && names.some((n) => e.title.includes(n)) && !changes.some((c) => c.url === e.url)).map((e) => ({ ...e, kind: 'about' }));
-  return [...newest(first), ...newest(group(acquisitions, ignored), 5), ...newest(listings), ...newest(about)];
+  const incidents = stories([...of('incident', harm).filter(isConfirmed), ...of('incident', harmInFrench)].filter((e) => !GUESS.test(e.title) && !isHarmless(e.title) && !e.title.endsWith('?')), ignored);
+  return [...newest(first), ...newest(incidents), ...newest(group(acquisitions, ignored), 5), ...newest(listings), ...newest(about)];
 }
 
 async function entityOf(given, toolName) {
@@ -553,7 +583,7 @@ async function frenchCompany(tool, rss, numbered) {
   if (!found) return null;
   const name = given ?? tool.name;
   const ceo = headOf(found, pageOf(found.siren));
-  const events = await eventsOf({ names: tool.company?.news ?? [name], tool: tool.name, ceo: ceo?.name }, rss).catch(() => null);
+  const events = await eventsOf({ names: tool.company?.news ?? [name], tool: tool.name, ceo: ceo?.name, isFrench: true }, rss).catch(() => null);
   return { name, ceo, stock: null, register: registerOf(found), events };
 }
 
@@ -575,7 +605,7 @@ export async function companyOf(tool, rss) {
   const symbol = given?.stock ?? await symbolOf(entity);
   const stock = symbol ? await priceOf(symbol).catch(() => null) : null;
   // Google News refuses many searches at once (429): the price and the CEO are shown without the news, which is tried again
-  const events = await eventsOf({ names, tool: tool.name, ceo: ceo?.name, listed: stock?.listed }, rss).catch(() => null);
+  const events = await eventsOf({ names, tool: tool.name, ceo: ceo?.name, listed: stock?.listed, isFrench: isFromFrance }, rss).catch(() => null);
   // The accounts of a listed company are those of its head only
   const register = found ? { ...registerOf(found), ...(symbol && { accounts: undefined }) } : undefined;
   const [duns] = claims(entity, DUNS).map(valueOf);

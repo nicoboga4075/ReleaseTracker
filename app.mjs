@@ -518,7 +518,7 @@ const listen = (wanted) => new Promise((resolve, reject) => {
 });
 
 // The files of the app itself: build.mjs and the page (page.html, page.css, page.js) are read again at each build, these only when the app starts
-const CODE = ['app.mjs', 'backup-lib.mjs', 'company-lib.mjs', 'notify-lib.mjs', 'saved-lib.mjs', 'site-lib.mjs', 'startup-lib.mjs', 'tools-lib.mjs', 'used-lib.mjs', 'words-lib.mjs'].map((name) => join(ROOT, name));
+const CODE = ['app.mjs', 'backup-lib.mjs', 'company-lib.mjs', 'incident-lib.mjs', 'notify-lib.mjs', 'saved-lib.mjs', 'site-lib.mjs', 'startup-lib.mjs', 'tools-lib.mjs', 'used-lib.mjs', 'words-lib.mjs'].map((name) => join(ROOT, name));
 const isValid = (path) => new Promise((resolve) => {
   execFile(process.execPath, ['--check', path], { windowsHide: true }, (error) => resolve(!error));
 });

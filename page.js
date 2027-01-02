@@ -560,21 +560,27 @@ function newVersions(list) {
 const newAgents = (list) => list.flatMap((t) => (t.agents ?? []).filter((a) => !a.retired && inWeek(a.released)).map((a) => ({ t, name: a.name, url: a.url, date: a.released })));
 const newsOf = (list, type) => entries.filter((e) => e.type === type && inWeek(e.date) && toolsOf(e).some((id) => list.includes(byId[id]))).map((e) => ({ t: byId[e.tool], name: e.title, url: e.url, date: e.date }));
 // Two tools can share a company (Microsoft and .NET), and the press repeats an event: three titles for each company
-function companyNews(list) {
+function companyNews(list, isWanted) {
   const seen = new Set();
   return list.flatMap((t) => {
     if (!t.company?.name || seen.has(t.company.name)) return [];
     seen.add(t.company.name);
-    return (t.company.events ?? []).filter((e) => e.kind !== 'about' && inWeek(e.date)).slice(0, 3).map((e) => ({ t, name: e.title, url: e.url, date: e.date, by: `${t.company.name}, in ${e.site}`, what: EVENTS[e.kind] }));
+    return (t.company.events ?? []).filter((e) => isWanted(e.kind) && inWeek(e.date)).slice(0, 3).map((e) => ({ t, name: e.title, url: e.url, date: e.date, by: `${t.company.name}, in ${e.site}`, what: EVENTS[e.kind] }));
   });
 }
+// What a hack or a leak is, as its title says: the first that fits
+const HARMS = [
+  [/ransom|rançon/i, 'Ransomware'], [/malware|supply[- ]chain/i, 'Malware'], [/stole|steal|theft|thief|volé|(?<!\p{L})vols? d|dérobé/iu, 'Stolen data or code'],
+  [/leak|expos|shar(?:ed|ing)|sen(?:t|ding)(?!\p{L})|fuite|divulgu/iu, 'Data leak'], [/attack|attaque/i, 'Cyberattack'],
+];
+const harmOf = (title) => HARMS.find(([test]) => test.test(title))?.[1] ?? 'Hack';
 function weekOf(list) {
   const limit = new Date(Date.now() + NEAR * DAY).toISOString().slice(0, 10);
   const ends = deadlinesIn(list).filter((d) => d.kind !== 'earliest' && d.date <= limit).map((d) => ({ ...d, what: ENDS[d.kind] }));
   const byDate = (a, b) => b.date.localeCompare(a.date);
   return [
-    ['Hacks and leaks', newsOf(list, 'incident')], ['New models and versions', newVersions(list).sort(byDate)], ['New agents and products', newAgents(list).sort(byDate)], ['Security fixes', newsOf(list, 'security')],
-    ['Retired or to be retired', newsOf(list, 'retired')], ['Companies', companyNews(list).sort(byDate)], [`Ending in the next ${NEAR} days`, ends],
+    ['Hacks and leaks', [...newsOf(list, 'incident'), ...companyNews(list, (kind) => kind === 'incident')].map((f) => ({ ...f, what: harmOf(f.name) })).sort(byDate)], ['New models and versions', newVersions(list).sort(byDate)], ['New agents and products', newAgents(list).sort(byDate)], ['Security fixes', newsOf(list, 'security')],
+    ['Retired or to be retired', newsOf(list, 'retired')], ['Companies', companyNews(list, (kind) => !['about', 'incident'].includes(kind)).sort(byDate)], [`Ending in the next ${NEAR} days`, ends],
   ].filter(([, facts]) => facts.length);
 }
 const weekTitle = () => `${shortDay(new Date(Date.now() - (WEEK - 1) * DAY))} to ${format(new Date(), { day: 'numeric', month: 'short', year: 'numeric' })}`;
@@ -742,7 +748,7 @@ function shareOf(c) {
     ...(stock.year ? [range(isNew ? `Since its listing on ${longDay(stock.listed)}` : 'Last 12 months', stock.year, stock)] : []),
   ];
 }
-const EVENTS = { ceo: 'Change of CEO', acquisition: 'Acquisitions', listing: 'Listing on the stock market', about: 'Its CEO in the news' };
+const EVENTS = { ceo: 'Change of CEO', incident: 'Hacks and leaks', acquisition: 'Acquisitions', listing: 'Listing on the stock market', about: 'Its CEO in the news' };
 // A French company: what the register says of it, its last accounts, and its page on the sites that tell more
 const euros = (value) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'EUR', currencyDisplay: 'code', notation: 'compact', maximumFractionDigits: 1 }).format(Math.abs(value));
 const REGISTERS = [

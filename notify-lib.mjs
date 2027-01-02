@@ -49,10 +49,14 @@ function endsSoon(tools) {
   // "Not before" is not a day when something ends
   return tools.flatMap((t) => (t.deadlines ?? []).filter((d) => d.kind !== 'earliest' && d.date >= today && d.date <= limit).map((d) => ({ tool: t, ...d })));
 }
+// The press can date or name the same hack otherwise a few hours later: one of the same company and the same days is the same
+const harmOf = (tools) => [...new Map(tools.flatMap((t) => (t.company?.events ?? []).filter((e) => e.kind === 'incident').map((e) => [`hack ${t.company.name} ${e.date}`, { company: t.company.name, ...e }]))).entries()];
+const dayIn = (key) => Date.parse(key.slice(-10));
+const isTold = (key, told) => told.some((o) => o.slice(0, -10) === key.slice(0, -10) && Math.abs(dayIn(o) - dayIn(key)) <= SOON * 864e5);
 // All that this build holds is known: only what comes later will be told. A CEO that could not be read keeps the last name
 function upTo(settings, { updated, tools }) {
   const ceos = Object.fromEntries(tools.filter((t) => t.company?.ceo).map((t) => [t.company.name, t.company.ceo.name]));
-  return { ...settings, at: updated, ceos: { ...settings.ceos, ...ceos }, told: endsSoon(tools).map((d) => keyOf(d.tool, d)) };
+  return { ...settings, at: updated, ceos: { ...settings.ceos, ...ceos }, told: [...endsSoon(tools).map((d) => keyOf(d.tool, d)), ...harmOf(tools).map(([key]) => key)] };
 }
 
 export function changeChoices(body, data) {
@@ -91,7 +95,9 @@ function importantIn({ tools, entries }, { at, kinds, muted, words, ceos, told }
   const ends = endsSoon(heard).filter((d) => !told.includes(keyOf(d.tool, d))).map((d) => ({ kind: 'deadline', text: `${d.tool.name}: ${d.name} (${d.date})` }));
   const changed = new Map(heard.map((t) => t.company).filter((c) => c?.ceo && ceos[c.name] && ceos[c.name] !== c.ceo.name).map((c) => [c.name, c.ceo.name]));
   const heads = [...changed].map(([company, name]) => ({ kind: 'ceo', text: `${company}: ${name}, after ${ceos[company]}` }));
-  return [...news, ...ends, ...heads].filter((n) => n.word || kinds.includes(n.kind));
+  // Older ones were only found late
+  const harm = harmOf(heard).filter(([key]) => Date.now() - dayIn(key) < SOON * 864e5 && !isTold(key, told)).map(([, e]) => ({ kind: 'incident', text: `${e.company}: ${e.title}` }));
+  return [...news, ...harm, ...ends, ...heads].filter((n) => n.word || kinds.includes(n.kind));
 }
 
 const labelOf = ({ kind, word }) => (word ? `Word to watch: ${word}` : KINDS[kind]);
