@@ -388,10 +388,21 @@ function show(keep) {
   showCompanies();
   showSaved();
 }
+// The menu of a button, under it or else above: to share, or to add a date to a calendar
+const menu = $('share');
+const close = () => menu.hidePopover();
+function openMenu(button, name, items) {
+  menu.setAttribute('aria-label', name);
+  menu.replaceChildren(...items);
+  menu.showPopover();
+  const at = button.getBoundingClientRect();
+  const above = at.bottom + menu.offsetHeight + 8 > window.innerHeight && at.top > menu.offsetHeight + 8;
+  menu.style.left = `${Math.max(8, at.right - menu.offsetWidth) + window.scrollX}px`;
+  menu.style.top = `${(above ? at.top - menu.offsetHeight - 4 : at.bottom + 4) + window.scrollY}px`;
+  items[0].focus({ preventScroll: true });
+}
 // The ways to share a piece of news: always its own address, that of its source
 function openShare(button, { title, url }) {
-  const menu = $('share');
-  const close = () => menu.hidePopover();
   const copy = el('button', { type: 'button' }, icon('copy'), 'Copy the link');
   copy.onclick = async () => {
     const copied = await navigator.clipboard.writeText(url).then(() => true, () => false);
@@ -401,7 +412,7 @@ function openShare(button, { title, url }) {
   };
   const mail = el('a', { href: `mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent([title, url].join('\r\n'))}`, onclick: close }, icon('mail'), 'Email');
   const linkedin = el('a', { href: `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(url)}`, target: '_blank', rel: 'noopener', onclick: close }, icon('linkedin'), 'LinkedIn');
-  menu.replaceChildren(copy, mail, linkedin);
+  const items = [copy, mail, linkedin];
   // The window of Windows or of the phone, with the other apps, when the browser has it
   if (navigator.share) {
     const others = el('button', { type: 'button' }, icon('apps'), 'Other apps\u2026');
@@ -410,23 +421,18 @@ function openShare(button, { title, url }) {
       // Closed without a choice: nothing to say
       navigator.share({ title, url }).catch(() => {});
     };
-    menu.append(others);
+    items.push(others);
   }
-  menu.showPopover();
-  const at = button.getBoundingClientRect();
-  const above = at.bottom + menu.offsetHeight + 8 > window.innerHeight && at.top > menu.offsetHeight + 8;
-  menu.style.left = `${Math.max(8, at.right - menu.offsetWidth) + window.scrollX}px`;
-  menu.style.top = `${(above ? at.top - menu.offsetHeight - 4 : at.bottom + 4) + window.scrollY}px`;
-  copy.focus({ preventScroll: true });
+  openMenu(button, 'Share', items);
 }
 // The line of a fact, on the pages This week and Deadlines: its day, its tool, what it is and its link
 const shortDay = (date) => format(date, { day: 'numeric', month: 'short' });
-function factRow({ t, date, note, isNear, name, url, by = t.name, what }) {
+function factRow({ t, date, note, isNear, name, url, by = t.name, what, actions = [] }) {
   return el('li', { className: `t-${t.id}` },
     el('time', { dateTime: date }, shortDay(date), ...(note ? [el('small', { className: isNear ? 'near' : '', textContent: note })] : [])),
     logo(t),
     el('span', {}, el('a', { href: url, target: '_blank', rel: 'noopener', textContent: name }), el('small', { textContent: by })),
-    el('span', { className: 'what', textContent: what ?? '' }));
+    el('span', { className: 'what', textContent: what ?? '' }), ...actions);
 }
 const isFactFound = (view, { t, name, by = '', what = '', date }, title = '') => isFound(view, `${t.name} ${name} ${by} ${what} ${title} ${format(date, { day: 'numeric', month: 'long', year: 'numeric' })}`);
 const factList = (title, rows) => el('section', { className: 'facts' }, el('h2', { textContent: title }), el('ul', {}, ...rows));
@@ -446,18 +452,80 @@ function deadlinesIn(list) {
   }
   return [...groups.values()].map((d) => ({ ...d, name: new Intl.ListFormat('en-GB').format(d.names) })).sort((a, b) => a.date.localeCompare(b.date));
 }
+// The dates in a calendar: an event of a whole day, by a link to Google or Outlook, or in a file that the others open.
+// The file reminds a week before; read again, it changes the events already there instead of adding them twice
+const nextDay = (date) => new Date(Date.parse(date) + DAY).toISOString().slice(0, 10);
+const dense = (date) => date.replaceAll('-', '');
+const eventOf = (d) => ({ title: d.name.startsWith(d.t.name) ? d.name : `${d.t.name}: ${d.name}`, text: `${ENDS[d.kind]}. ${d.url}` });
+function googleOf(d) {
+  const { title, text } = eventOf(d);
+  const dates = `${dense(d.date)}/${dense(nextDay(d.date))}`;
+  return `https://calendar.google.com/calendar/render?${new URLSearchParams({ action: 'TEMPLATE', text: title, dates, details: text })}`;
+}
+// Outlook shows the + of a form as it is: its spaces are written %20
+const outlookOf = (d) => `https://outlook.live.com/calendar/0/deeplink/compose?${new URLSearchParams({ path: '/calendar/action/compose', rru: 'addevent', allday: 'true', startdt: d.date, enddt: nextDay(d.date), subject: eventOf(d).title, body: eventOf(d).text }).toString().replaceAll('+', '%20')}`;
+// A line has 75 bytes at most: the rest goes to the next one, after a space
+function foldLine(line) {
+  const lines = [''];
+  let size = 0;
+  for (const c of line) {
+    const bytes = new TextEncoder().encode(c).length;
+    if (size + bytes > 74) {
+      lines.push(' ');
+      size = 1;
+    }
+    lines[lines.length - 1] += c;
+    size += bytes;
+  }
+  return lines.join('\r\n');
+}
+function calendarOf(list) {
+  const inFile = (s) => s.replaceAll(/[\\;,]/g, String.raw`\$&`).replaceAll(/\s+/g, ' ');
+  const stamp = new Date().toISOString().replaceAll(/[-:]|\.\d+/g, '');
+  const events = list.flatMap((d) => {
+    const { title, text } = eventOf(d);
+    const id = simple(`${d.t.id} ${d.date} ${d.kind} ${d.name}`).replaceAll(/[^a-z0-9]+/g, '-').slice(0, 120);
+    return ['BEGIN:VEVENT', `UID:${id}@release-tracker`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${dense(d.date)}`, `DTEND;VALUE=DATE:${dense(nextDay(d.date))}`, `SUMMARY:${inFile(title)}`, `DESCRIPTION:${inFile(text)}`, 'TRANSP:TRANSPARENT',
+      'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${inFile(title)}`, 'TRIGGER:-P7D', 'END:VALARM', 'END:VEVENT'];
+  });
+  return `${['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Release Tracker//EN', ...events, 'END:VCALENDAR'].map(foldLine).join('\r\n')}\r\n`;
+}
+function download(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  el('a', { href: url, download: name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+const saveCalendar = (list, name) => download(`${name}.ics`, calendarOf(list), 'text/calendar');
+function openCalendar(button, d) {
+  const away = (name, href) => el('a', { href, target: '_blank', rel: 'noopener', onclick: close }, icon('calendar_add'), name);
+  const file = el('button', { type: 'button' }, icon('arrow_download'), 'Calendar file (.ics)');
+  file.onclick = () => { saveCalendar([d], `${d.t.id}-${d.date}`); close(); };
+  openMenu(button, 'Add to a calendar', [away('Google Calendar', googleOf(d)), away('Outlook.com', outlookOf(d)), file]);
+}
+function calendarButton(d) {
+  const button = el('button', { type: 'button', className: 'icon-button' }, icon('calendar_add'));
+  nameButton(button, 'Add to a calendar');
+  button.setAttribute('aria-label', `Add to a calendar: ${d.name}`);
+  button.onclick = () => openCalendar(button, d);
+  return button;
+}
 const NEAR = 30;
 function deadlineRow(d) {
   const days = Math.round((Date.parse(d.date) - Date.parse(today())) / DAY);
   const note = days > NEAR * 3 ? '' : new Intl.RelativeTimeFormat('en-GB', { numeric: 'auto' }).format(days, 'day');
-  return factRow({ ...d, note, isNear: days <= NEAR && d.kind !== 'earliest', what: ENDS[d.kind] });
+  return factRow({ ...d, note, isNear: days <= NEAR && d.kind !== 'earliest', what: ENDS[d.kind], actions: [calendarButton(d)] });
 }
+let deadlines = [];
 function showDeadlines() {
   const months = new Map();
-  for (const d of deadlinesIn(toolsChosen()).filter((o) => isFactFound('deadlines', { ...o, what: ENDS[o.kind] }))) months.set(d.date.slice(0, 7), [...(months.get(d.date.slice(0, 7)) ?? []), d]);
+  deadlines = deadlinesIn(toolsChosen()).filter((o) => isFactFound('deadlines', { ...o, what: ENDS[o.kind] }));
+  for (const d of deadlines) months.set(d.date.slice(0, 7), [...(months.get(d.date.slice(0, 7)) ?? []), d]);
   $('deadlines-list').replaceChildren(...[...months].map(([month, list]) => factList(format(month, { month: 'long', year: 'numeric' }), list.map(deadlineRow))));
+  $('deadlines-file').disabled = !deadlines.length;
   sayNone('no-deadline', 'deadlines', months.size, 'No date is known for the tools chosen.');
 }
+
+$('deadlines-file').onclick = () => saveCalendar(deadlines, 'release-tracker-deadlines');
 
 // The page This week: what is important in the last 7 days, and what ends in the next 30
 const WEEK = 7;

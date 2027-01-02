@@ -80,6 +80,7 @@ Where the models come from depends on the tool:
 
 What ends, month by month: the versions that will only get security fixes, then no fix at all, and the models and features to be retired. The days left are in orange under 30 days.
 
+- **The calendar button** of a date adds it to Google Calendar or Outlook.com, or gives a file (`.ics`) for the other calendars, with a reminder a week before. **Export the dates** puts all those of the page in one file. It is a copy: a date that changes later must be added again.
 - The dates come from [endoflife.date](https://endoflife.date), read once a day, and from the release notes that announce an end with its day ("turns off in January"). Gemini has only the second ones.
 - **Not retired before this day** is the earliest date that Anthropic gives for a model, not an announced end.
 - `"endoflife"` in `tools.json` gives the name of a tool on endoflife.date (`nodejs` for JavaScript). Without it, a product with the same name as the tool is looked for.
