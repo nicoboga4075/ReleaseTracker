@@ -46,25 +46,31 @@
   <div id="failed"></div>
   <section id="week-view" aria-label="This week" hidden>
     <div class="intro"><p id="week-intro"></p><button id="week-copy" class="button" type="button" title="Copy the summary, with its links"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button><a id="week-mail" class="button" title="Write an email with the summary, without its links: they would be too long"><svg class="i" aria-hidden="true"><use href="#i-mail"/></svg>Email</a></div>
+    <label class="search"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><input id="find-week" type="search" placeholder="Search this week" aria-label="Search this week" autocomplete="off" spellcheck="false"></label>
     <div id="week-list"></div>
-    <p id="no-week" class="note" hidden>Nothing important in the last 7 days for the tools chosen.</p>
+    <p id="no-week" class="note" hidden></p>
   </section>
   <section id="deadlines-view" aria-label="Deadlines" hidden>
     <p>What ends soon: the versions that will no longer get fixes, and the models and features to be retired. The dates come from <a href="https://endoflife.date">endoflife.date</a> and from the release notes of the tools: open one to check it.</p>
+    <label class="search"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><input id="find-deadlines" type="search" placeholder="Search the deadlines" aria-label="Search the deadlines" autocomplete="off" spellcheck="false"></label>
     <div id="deadlines-list"></div>
-    <p id="no-deadline" class="note" hidden>No date is known for the tools chosen.</p>
+    <p id="no-deadline" class="note" hidden></p>
   </section>
   <section id="models-view" aria-label="Models, agents and versions" hidden>
     <p>The newest model or version of each tool, as its own release notes give it, and its agents, assistants and products in the news of the last 6 months. Click one to read its notes.</p>
+    <label class="search"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><input id="find-models" type="search" placeholder="Search the models, agents and versions" aria-label="Search the models, agents and versions" autocomplete="off" spellcheck="false"></label>
     <ul id="cards"></ul>
+    <p id="no-model" class="note" hidden></p>
   </section>
   <section id="companies-view" aria-label="Companies" hidden>
     <p>The company behind each tool: the price of its share, with its lowest and highest, its CEO, its acquisitions and its listing on the stock market. The news of the last 6 months (18 for the acquisitions) is chosen by its titles: open it to check. Prices via <a href="https://finance.yahoo.com">Yahoo Finance</a>, CEOs via <a href="https://www.wikidata.org">Wikidata</a> and the <a href="https://annuaire-entreprises.data.gouv.fr">French register of companies</a>, news via <a href="https://news.google.com">Google News</a>.</p>
+    <label class="search"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><input id="find-companies" type="search" placeholder="Search the companies" aria-label="Search the companies" autocomplete="off" spellcheck="false"></label>
     <ul id="company-cards"></ul>
-    <p id="no-company" hidden>Nothing is known about a company for the tools chosen.</p>
+    <p id="no-company" class="note" hidden></p>
   </section>
   <section id="saved-view" aria-label="Saved" hidden>
     <p>The news kept to read later, on this computer. Click the bookmark of one again to take it out.</p>
+    <label class="search"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><input id="find-saved" type="search" placeholder="Search the saved news" aria-label="Search the saved news" autocomplete="off" spellcheck="false"></label>
     <div id="saved-list"></div>
     <p id="no-saved" class="note" hidden></p>
   </section>

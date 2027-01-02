@@ -25,6 +25,8 @@ Double-click `Release Tracker.cmd`: the app starts without a window, and the pag
 - When another program uses the port, the app takes a free one and keeps it for its next starts.
 - A shortcut on the Desktop can start `Release Tracker.cmd`, with `assets/release-tracker.ico` as its icon.
 
+Each page has its own search, on what it shows: a name, a word of a title, a company, its CEO or its country, a month. It adds to the tools chosen on the left, and **Copy** and **Email**, on **This week**, only take what it leaves.
+
 ### News
 
 The release notes and articles, day by day.
@@ -44,7 +46,7 @@ The release notes and articles, day by day.
 
 ### Saved
 
-The news saved with their bookmark, to read later. The tools chosen on the left filter them; the period and the search of the News page do not.
+The news saved with their bookmark, to read later. The tools chosen on the left filter them; the period and the search of the News page do not: like every page, it has its own search.
 
 - A second click on the bookmark takes one out. On this page, it stays in view until the list is shown again, to take back a wrong click.
 - They are kept whole in `saved.json`, on this computer (Git ignores it): they stay when the source no longer lists them, or when their tool is removed.

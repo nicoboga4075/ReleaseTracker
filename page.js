@@ -237,6 +237,13 @@ function dayList(list) {
     el('h2', {}, format(date, { day: 'numeric', month: 'short', ...(date.slice(0, 4) !== updated.slice(0, 4) && { year: 'numeric' }) }), el('small', { textContent: format(date, { weekday: 'long' }) })),
     el('ul', {}, ...news.map(newsRow))));
 }
+// Each page has its own search, on what it shows; the News page has the one of its filters
+const isFound = (view, text) => simple($(`find-${view}`).value).split(/\s+/).filter(Boolean).every((w) => simple(text).includes(w));
+// What a page says when nothing is left: the search explains it first
+function sayNone(id, view, count, text) {
+  $(id).hidden = count > 0;
+  $(id).textContent = $(`find-${view}`).value.trim() ? 'Nothing matches this search.' : text;
+}
 // The news saved for later: the app keeps them whole in saved.json, for every browser and whatever its port
 const saved = new Map();
 const keyOf = (e) => `${e.url} ${e.title}`;
@@ -289,10 +296,10 @@ async function toggleSaved(button, e) {
 }
 // The tools chosen on the left, or all of them; the period and the search of the News page do not hide any
 function showSaved() {
-  const list = [...saved.values()].filter((e) => !state.tool.size || toolsOf(e).some((id) => state.tool.has(id))).sort((a, b) => b.date.localeCompare(a.date));
+  const list = [...saved.values()].filter((e) => !state.tool.size || toolsOf(e).some((id) => state.tool.has(id)))
+    .filter((e) => isFound('saved', `${toolsOf(e).map((id, i) => byId[id]?.name ?? e.names?.[i] ?? id).join(' ')} ${e.title} ${e.summary ?? ''} ${e.site ?? ''}`)).sort((a, b) => b.date.localeCompare(a.date));
   $('saved-list').replaceChildren(...dayList(list));
-  $('no-saved').hidden = list.length > 0;
-  $('no-saved').textContent = saved.size ? 'Nothing is saved for the tools chosen.' : 'Nothing is saved yet: click the bookmark at the end of a piece of news.';
+  sayNone('no-saved', 'saved', list.length, saved.size ? 'Nothing is saved for the tools chosen.' : 'Nothing is saved yet: click the bookmark at the end of a piece of news.');
 }
 // Read at the start, and when the page comes back in view: another tab may have changed them
 async function readSaved() {
@@ -375,6 +382,7 @@ function factRow({ t, date, note, isNear, name, url, by = t.name, what }) {
     el('span', {}, el('a', { href: url, target: '_blank', rel: 'noopener', textContent: name }), el('small', { textContent: by })),
     el('span', { className: 'what', textContent: what ?? '' }));
 }
+const isFactFound = (view, { t, name, by = '', what = '', date }, title = '') => isFound(view, `${t.name} ${name} ${by} ${what} ${title} ${format(date, { day: 'numeric', month: 'long', year: 'numeric' })}`);
 const factList = (title, rows) => el('section', { className: 'facts' }, el('h2', { textContent: title }), el('ul', {}, ...rows));
 const toolsChosen = () => tools.filter((t) => !state.tool.size || state.tool.has(t.id));
 
@@ -400,9 +408,9 @@ function deadlineRow(d) {
 }
 function showDeadlines() {
   const months = new Map();
-  for (const d of deadlinesIn(toolsChosen())) months.set(d.date.slice(0, 7), [...(months.get(d.date.slice(0, 7)) ?? []), d]);
+  for (const d of deadlinesIn(toolsChosen()).filter((o) => isFactFound('deadlines', { ...o, what: ENDS[o.kind] }))) months.set(d.date.slice(0, 7), [...(months.get(d.date.slice(0, 7)) ?? []), d]);
   $('deadlines-list').replaceChildren(...[...months].map(([month, list]) => factList(format(month, { month: 'long', year: 'numeric' }), list.map(deadlineRow))));
-  $('no-deadline').hidden = months.size > 0;
+  sayNone('no-deadline', 'deadlines', months.size, 'No date is known for the tools chosen.');
 }
 
 // The page This week: what is important in the last 7 days, and what ends in the next 30
@@ -459,11 +467,11 @@ function mailOf(sections) {
 let week = [];
 function showWeek() {
   const list = toolsChosen();
-  week = weekOf(list);
+  week = weekOf(list).map(([title, facts]) => [title, facts.filter((f) => isFactFound('week', f, title))]).filter(([, facts]) => facts.length);
   const n = entries.filter((e) => inWeek(e.date) && toolsOf(e).some((id) => list.includes(byId[id]))).length;
   $('week-intro').textContent = `From ${weekTitle()}: what matters in the ${n} pieces of news of the last ${WEEK} days, for the tools chosen on the left or all of them.`;
   $('week-list').replaceChildren(...week.map(([title, facts]) => factList(title, facts.map(factRow))));
-  $('no-week').hidden = week.length > 0;
+  sayNone('no-week', 'week', week.length, 'Nothing important in the last 7 days for the tools chosen.');
   $('week-copy').disabled = !week.length;
   $('week-mail').href = mailOf(week);
 }
@@ -508,7 +516,9 @@ function modelCard(t) {
 function showModels() {
   // A cryptocurrency has no model nor version: its card shows only when it is chosen
   const hasCard = (t) => (state.tool.size ? state.tool.has(t.id) : !t.company?.isCoin && !t.company?.coins);
-  $('cards').replaceChildren(...tools.filter(hasCard).map(modelCard));
+  const cards = tools.filter(hasCard).map(modelCard).filter((card) => isFound('models', card.textContent));
+  $('cards').replaceChildren(...cards);
+  sayNone('no-model', 'models', cards.length, 'No model, agent or version is known for the tools chosen.');
 }
 // The Companies page. The prices of the build give way to those of now, which the app reads while the page is open
 const prices = {};
@@ -645,10 +655,11 @@ function showCompanies() {
   for (const t of tools) if (t.company?.name && (!state.tool.size || state.tool.has(t.id))) shown.set(t.company.name, [...(shown.get(t.company.name) ?? []), t]);
   // The prices are written again every minute: each card keeps its place in its news
   const places = new Map([...$('company-cards').children].map((card) => [card.className, card.querySelector('.rest')?.scrollTop]));
-  const cards = [...shown.values()].filter((its) => its.some(hasCard)).map(companyCard);
+  const cards = [...shown.values()].filter((its) => its.some(hasCard)).map((its) => [companyCard(its), its])
+    .filter(([card, its]) => isFound('companies', `${card.textContent} ${its.flatMap((t) => [t.name, ...countriesOf(t).map((code) => countryNames.of(code))]).join(' ')}`)).map(([card]) => card);
   $('company-cards').replaceChildren(...cards);
   for (const card of $('company-cards').children) if (places.get(card.className)) card.querySelector('.rest').scrollTop = places.get(card.className);
-  $('no-company').hidden = cards.length > 0;
+  sayNone('no-company', 'companies', cards.length, 'Nothing is known about a company for the tools chosen.');
 }
 async function readPrices() {
   if (location.hash !== '#companies' || document.hidden) return;
@@ -1307,6 +1318,7 @@ function watchApp() {
   source.onerror = () => { if (built !== null) showStopped(); };
 }
 $('search').oninput = () => { state.words = simple($('search').value).split(/\s+/).filter(Boolean); show(); };
+for (const [view, paint] of Object.entries({ saved: showSaved, week: showWeek, models: showModels, deadlines: showDeadlines, companies: showCompanies })) $(`find-${view}`).oninput = paint;
 $('clear').onclick = clearFilters;
 $('clear-empty').onclick = clearFilters;
 // Waits until the app no longer answers, three seconds at most

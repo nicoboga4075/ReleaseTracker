@@ -297,6 +297,7 @@ main { min-width: 0; padding: 16px 24px 40px 28px; }
 .search:focus-within { border-color: var(--signal); }
 .search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; }
 .search input::placeholder { color: var(--muted); opacity: 1; }
+main section > .search { max-width: 460px; margin-top: 14px; }
 #filters .search, #manager .search { height: 36px; margin: 0 14px 10px; padding: 0 10px; background: var(--card); font-size: 14px; }
 #manager .search { margin: 14px 0 0; }
 #no-followed { display: block; margin: 10px 0 0; font-size: 14px; color: var(--muted); }
